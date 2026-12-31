@@ -845,7 +845,7 @@ void profile_refresh_mode_visual(void)
     recs[32].type = 0;
 }
 
-static sint32 profile_init_slot(sint16 profile_idx)
+sint32 profile_init_slot(sint16 profile_idx)
 {
     PLAYER_PROFILE *profile_data = profile_at(3);
     sint32 row;

@@ -25,6 +25,7 @@ sint32 ranking_update_scr_anim(void);
 void profile_select_mode(void);
 void profile_refresh_mode_visual(void);
 
+sint32 profile_init_slot(sint16 profile_idx);
 sint32 profile_init_select(void);
 sint32 ranking_refresh_peer_times(void);
 

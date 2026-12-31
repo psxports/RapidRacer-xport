@@ -1,3 +1,4 @@
+#include "online.h"
 #include "menu_pause.h"
 #include "race.h"
 #include "race_stats.h"
@@ -368,7 +369,7 @@ sint32 track_render_player(const RACE_VIEW *context, sint32 buffer)
     }
     if (render_capture_enabled != 0)
         effects_render_quad_proj_fade(context, buffer);
-    if (race_cfg.players == 2)
+    if (race_cfg.players == 2 && !online_active)
     {
         AddPrim(&track_ot[1], &environment->divider);
     }
@@ -470,7 +471,7 @@ static sint32 track_decode_sections(const uint8 *src, uint32 size, TRACK_SECTION
         return 0;
     memset(dst, 0, sizeof(*dst));
     dst->count = count;
-    dst->payload_size = xport_load_le16(src + 2u);
+    dst->payload_size = (*(const uint16 *)(src + 2u));
     for (idx = 0; idx < count; ++idx)
     {
         const uint8 *rec = src + 4u + idx * 32;
@@ -509,14 +510,14 @@ static void track_decode_prim_grp(const uint8 *src, uint32 size, uint32 offset, 
     {
         uint32 field = count_offsets[kind];
         TRACK_PRIM_SET *set = &dst->sets[kind];
-        uint32 n0 = xport_load_le32(src + offset + field);
-        uint32 n1 = kind == 2 || kind == 3 ? xport_load_le32(src + offset + field + 4u) : 0u;
-        uint32 verts = xport_load_le32(src + offset + field + (kind == 2 || kind == 3 ? 8u : 4u));
+        uint32 n0 = (*(const uint32 *)(src + offset + field));
+        uint32 n1 = kind == 2 || kind == 3 ? (*(const uint32 *)(src + offset + field + 4u)) : 0u;
+        uint32 verts = (*(const uint32 *)(src + offset + field + (kind == 2 || kind == 3 ? 8u : 4u)));
         uint32 tags[2];
         uint32 vtx_count = kind & 1 ? 4u : 3u;
         uint32 tag_stride = tag_strides[kind];
-        tags[0] = xport_load_le32(src + offset + field + (kind == 2 || kind == 3 ? 12u : 8u));
-        tags[1] = n1 ? xport_load_le32(src + offset + field + 16u) : 0u;
+        tags[0] = (*(const uint32 *)(src + offset + field + (kind == 2 || kind == 3 ? 12u : 8u)));
+        tags[1] = n1 ? (*(const uint32 *)(src + offset + field + 16u)) : 0u;
         if (n1 > UINT32_MAX - n0)
             abort();
         set->count = n0 + n1;
@@ -546,7 +547,7 @@ static void track_decode_prim_grp(const uint8 *src, uint32 size, uint32 offset, 
                 continue;
             uint32 tag = idx < n0 ? tags[0] + idx * tag_stride : tags[1] + (idx - n0) * tag_stride;
             for (uint32 word = 0; word < tag_stride / 4; ++word)
-                face->attrs[word] = xport_load_le32(src + tag + 4 * word);
+                face->attrs[word] = (*(const uint32 *)(src + tag + 4 * word));
         }
     }
 }
@@ -564,13 +565,13 @@ static TRACK_GROUP_NODE *track_decode_grp(const uint8 *src, uint32 size, uint32 
             return &track_grp_recs[idx].node;
     if (track_grp_count == track_grp_capacity)
         abort();
-    grp = xport_load_le32(src + offset);
+    grp = (*(const uint32 *)(src + offset));
     if (grp > size || size - grp < 120)
         abort();
     rec = &track_grp_recs[track_grp_count++];
     memset(rec, 0, sizeof(*rec));
     rec->offset = offset;
-    rec->next_offset = xport_load_le32(src + offset + 4u);
+    rec->next_offset = (*(const uint32 *)(src + offset + 4u));
     rec->prim_offset = grp;
     for (uint32 idx = 0; idx + 1 < track_grp_count; ++idx)
         if (track_grp_recs[idx].prim_offset == grp)
@@ -600,7 +601,7 @@ void track_load_sections(const uint8 *src, uint32 size)
     for (uint32 idx = 0; idx < track_sections.count; ++idx)
         for (uint32 list = 0; list < 2; ++list)
         {
-            uint32 offset = xport_load_le32(src + 4u + 32 * idx + 16u + 4 * list);
+            uint32 offset = (*(const uint32 *)(src + 4u + 32 * idx + 16u + 4 * list));
             uint32 visited = 0;
             while (offset)
             {
@@ -608,7 +609,7 @@ void track_load_sections(const uint8 *src, uint32 size)
                     abort();
                 if (track_grp_capacity < size / 8)
                     ++track_grp_capacity;
-                offset = xport_load_le32(src + offset + 4u);
+                offset = (*(const uint32 *)(src + offset + 4u));
             }
         }
     track_grp_recs = malloc(track_grp_capacity * sizeof(*track_grp_recs));
@@ -617,7 +618,7 @@ void track_load_sections(const uint8 *src, uint32 size)
         abort();
     for (uint32 idx = 0; idx < track_sections.count; ++idx)
         for (uint32 list = 0; list < 2; ++list)
-            track_sections.sections[idx].grps[list] = track_decode_grp(src, size, xport_load_le32(src + 4u + 32 * idx + 16u + 4 * list));
+            track_sections.sections[idx].grps[list] = track_decode_grp(src, size, (*(const uint32 *)(src + 4u + 32 * idx + 16u + 4 * list)));
     for (uint32 idx = 0; idx < track_grp_count; ++idx)
         track_grp_recs[idx].node.next = track_decode_grp(src, size, track_grp_recs[idx].next_offset);
     for (uint32 idx = 0; idx < track_sections.count; ++idx)

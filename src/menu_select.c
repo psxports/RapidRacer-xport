@@ -1,3 +1,4 @@
+#include "online.h"
 #include "menu_select.h"
 #include "boat.h"
 #include "game.h"
@@ -325,6 +326,34 @@ static sint32 menu_select_backup_selection(void)
     return 0;
 }
 
+static sint16 menu_boat_count(void)
+{
+    if (lobby_picking == 5 && lobby_skin == 1)
+        return 6;
+    return lobby_picking == 5 || online_active ? 9 : 8;
+}
+
+// Keep animation dimensions on the moving card, independent of the selected texture
+static SPRITE_RENDER *menu_boat_card(UI_RECORD *rec, sint32 choice)
+{
+    if (!online_active && !lobby_picking)
+    {
+        rec->val = boat_carousel_order[choice];
+        return spr_render_at(rec->data, rec->val);
+    }
+    SPRITE_RENDER *card = spr_render_at(rec->data, rec->val);
+    SPRITE_IMAGE img = spr_images[choice == 8 ? 2 : boat_carousel_order[choice]];
+    // Hurricane occupies the unused bottom cell of the middle atlas column
+    if (choice == 8)
+        img.v = spr_images[0].v;
+    card->quad.p[1].attr = img.tpage;
+    card->quad.p[0].attr = img.clut;
+    uint16 right = img.u + img.width - 1;
+    uint16 bottom = img.v + img.height;
+    setUV4(&card->quad, img.u, img.v, img.u, bottom, right, img.v, right, bottom);
+    return card;
+}
+
 void menu_select_update_carousel(sint16 dir, PAD *input)
 {
     sint32 idx;
@@ -464,7 +493,7 @@ void menu_select_update_carousel(sint16 dir, PAD *input)
         {
             sint16 selection = menu_boat_select.boat + 1u;
             menu_boat_select.boat = selection;
-            if (selection == 8)
+            if (selection == menu_boat_count())
                 menu_boat_select.boat = 0;
             menu_boat_select.rotation = 1;
         }
@@ -473,7 +502,7 @@ void menu_select_update_carousel(sint16 dir, PAD *input)
             sint16 selection = menu_boat_select.boat - 1u;
             menu_boat_select.boat = selection;
             if (selection < 0)
-                menu_boat_select.boat = 7;
+                menu_boat_select.boat = menu_boat_count() - 1;
             menu_boat_select.rotation = 2;
         }
         menu_boat_select.phase = MENU_BOAT_MOVING;
@@ -548,23 +577,11 @@ void menu_select_update_carousel(sint16 dir, PAD *input)
                 recs = spr_recs;
                 spr_disable_semitransparency(recs + idx0);
             }
+            for (idx = 0; idx < 8; ++idx)
             {
-                uint16 selection_bits = menu_boat_select.boat;
-                sint32 selection = (sint16)(selection_bits - 2u);
-                UI_RECORD *recs_snapshot;
-                if (selection < 0)
-                    selection = (sint16)(selection_bits + 6u);
-                recs_snapshot = spr_recs;
-                for (idx = 0; idx < 8; ++idx)
-                {
-                    sint16 rec_idx = boat_carousel_order[idx];
-                    uint16 sel_rec = boat_carousel_order[selection];
-                    UI_RECORD *rec = recs_snapshot + rec_idx;
-                    rec->val = sel_rec;
-                    selection = (sint16)(selection + 1);
-                    if (selection == 8)
-                        selection = 0;
-                }
+                sint32 count = menu_boat_count();
+                sint32 choice = (menu_boat_select.boat + count + idx - 2) % count;
+                menu_boat_card(&spr_recs[boat_carousel_order[idx]], choice);
             }
             menu_select_update_mode_select_vis();
         }
@@ -623,7 +640,7 @@ sint32 menu_select_update_boat(void)
     }
     selection = menu_boat_select.boat - 2;
     if (selection < 0)
-        selection += 8;
+        selection += menu_boat_count();
     profile = profile_cur();
     for (idx = 0; idx < 8; ++idx)
     {
@@ -631,17 +648,15 @@ sint32 menu_select_update_boat(void)
         SPRITE_RENDER *prim;
         sint32 enabled;
         sint16 rec_idx;
-        uint16 sel_rec;
-        if (selection == 8)
+        if (selection == menu_boat_count())
             selection = 0;
         rec_idx = boat_carousel_order[idx];
-        sel_rec = boat_carousel_order[selection];
         recs = spr_recs;
         rec = recs + rec_idx;
-        rec->val = sel_rec;
+        rec->val = rec_idx;
         rec->type = 1;
-        prim = spr_render_at(rec->data, rec->val);
-        enabled = profile->availability[selection] != 0;
+        prim = menu_boat_card(rec, selection);
+        enabled = online_active || lobby_picking || profile->availability[selection] != 0;
         setRGB0(&prim->quad, enabled != 0 ? 128u : 32u, enabled != 0 ? 128u : 32u, enabled != 0 ? 128u : 32u);
         upgrades_enable_prim(&prim->quad, enabled);
         ++selection;
@@ -872,7 +887,7 @@ static uint8 menu_select_grid_cell_is_available(sint32 requested, sint32 column,
     uint32 level = (uint8)requested;
 
     FUNCTION_MARKER(0x8005600C, "MAIN.EXE");
-    if (game_options.unlock_courses != 0)
+    if (online_active || game_options.unlock_courses != 0)
         return 1;
     if (level == 3)
         return name_check_reels();
@@ -2503,6 +2518,8 @@ uint8 menu_select_level_available(sint32 requested, uint32 unused2, uint32 unuse
     uint32 val = (uint8)requested;
 
     FUNCTION_MARKER(0x80055F0C, "MAIN.EXE");
+    if (online_active || lobby_picking)
+        return val <= 3;
     if (menu_state.series_mode != 0)
         return 0;
     if (game_selection.mode == 2)
@@ -2516,7 +2533,7 @@ uint8 menu_select_level_available(sint32 requested, uint32 unused2, uint32 unuse
             return game_selection.mode != 6;
         return 0;
     }
-    if (game_options.unlock_courses != 0)
+    if (online_active || game_options.unlock_courses != 0)
         return 1;
     return profile_data->max_level >= val;
 }

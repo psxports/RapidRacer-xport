@@ -1,3 +1,4 @@
+#include "online.h"
 #include "river.h"
 #include "game.h"
 #include "camera.h"
@@ -177,7 +178,7 @@ static void boat_config_feature_desc(BOAT_SETUP *output, sint32 idx, sint32 mode
     output->model_idx = val;
     output->propellers = val == 2 || val - 4 < 2 ? 2u : 1u;
     output->grid_idx = idx;
-    flags = game_selection.flags;
+    flags = lobby_flags(mode - 2u, game_selection.flags);
     if ((flags & 4u) != 0)
         result = 5;
     else if ((flags & 8u) != 0)
@@ -624,7 +625,7 @@ static sint32 boat_input_update(BOAT *boat, const RACE_VIEW *context, sint32 hal
         switch (camera_for_view(context)->mode)
         {
             case 1:
-                camera_for_view(context)->mode = (game_selection.flags & 12) == 0 ? 2u : 3u;
+                camera_for_view(context)->mode = (lobby_flags(context->idx, game_selection.flags) & 12) == 0 ? 2u : 3u;
                 break;
             case 2:
                 camera_for_view(context)->mode = 3;

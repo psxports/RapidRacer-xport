@@ -1,3 +1,4 @@
+#include "online.h"
 #include "game.h"
 #include "ai.h"
 #include "arena.h"
@@ -19,7 +20,6 @@
 #include "movie.h"
 #include "name.h"
 #include "object.h"
-#include "perf.h"
 #include "pickup.h"
 #include "profile.h"
 #include "psx_gpu.h"
@@ -56,7 +56,14 @@ float game_frame_fract;
 
 const RACE_VIEW race_views[2] = {{0}, {1}};
 
-RACE_CFG race_cfg = {1, {0, 1}, 3, 1, 1, 0};
+RACE_CFG race_cfg = {
+    1,
+    {0, 1},
+    3,
+    1,
+    1,
+    0
+};
 uint32 race_paused;
 uint32 race_start_phase;
 static sint32 game_hd_frame;
@@ -247,16 +254,6 @@ static sint32 game_init_defaults(void)
     return name_reels.code;
 }
 
-void game_sample_frame(void)
-{
-    uint64 elapsed = xport_timer_get();
-    uint64 seconds = elapsed / 1000000 * FIELD_RATE_NUMERATOR;
-    uint64 fraction = seconds % FIELD_RATE_DENOMINATOR * 1000000 + elapsed % 1000000 * FIELD_RATE_NUMERATOR;
-    uint64 period = (uint64)1000000 * FIELD_RATE_DENOMINATOR;
-    game_frame_index = seconds / FIELD_RATE_DENOMINATOR + fraction / period;
-    game_frame_fract = (float)(fraction % period) / (float)period;
-}
-
 void game_sync_frame(void)
 {
     ++game_clock_reset;
@@ -273,7 +270,7 @@ static void race_begin_loop(RACE_LOOP *state, const RACE_VIEW *view0, const RACE
     state->warmup = warmup;
     state->clock_idx = 0;
     state->clock_reset = game_clock_reset;
-    state->hd = 0;
+    state->hd = online_active ? -1 : 0;
 }
 
 static sint32 race_loop_before_frame(RACE_LOOP *state, sint32 hd)
@@ -284,16 +281,13 @@ static sint32 race_loop_before_frame(RACE_LOOP *state, sint32 hd)
     const RACE_VIEW *view1 = state->view1;
     const RACE_CFG *cfg = state->cfg;
 
-#if 0
-    perf_begin_frame();
-#endif
     race_debug_line();
     // Host quit boundary for original loop at 0x800104AC
     if (xport_isquit())
         return -1;
     game_hd_frame = hd;
     gpu_set_raster(!hd);
-    game_timing.frame_rate = cfg->players == 2 && !hd ? game_timing.base_rate / 2 : game_timing.base_rate;
+    game_timing.frame_rate = cfg->players == 2 && !online_active && !hd ? game_timing.base_rate / 2 : game_timing.base_rate;
     if (game_timing.base_rate == game_timing.frame_rate)
     {
         game_timing.ticks = game_timing.ticks + 2u;
@@ -301,15 +295,18 @@ static sint32 race_loop_before_frame(RACE_LOOP *state, sint32 hd)
             game_timing.ticks = 0;
         buffer = 1 - disp_state.scene_buffer;
         disp_state.scene_buffer = buffer;
-        if (buffer != 0 || hd)
+        if (buffer != 0 || hd || online_active)
         {
             input_update_states();
+            if (lobby_leaving)
+                return 0;
 #ifdef _DEBUG
-            editor_vis_pad(&input_pads[0]);
+            if (!online_active)
+                editor_vis_pad(&input_pads[0]);
 #endif
             if (!race_stats.active && state->warmup == 0 && (menu_pause_run(view0) != 0 || (cfg->players == 2 && menu_pause_run(view1) != 0)))
                 return 0;
-            if (hd)
+            if (hd || online_active)
             {
                 hd_boat_input(boat_player(view0), view0);
                 if (cfg->players == 2)
@@ -333,7 +330,8 @@ static sint32 race_loop_before_frame(RACE_LOOP *state, sint32 hd)
         disp_state.scene_buffer = buffer;
         input_update_states();
 #ifdef _DEBUG
-        editor_vis_pad(&input_pads[0]);
+        if (!online_active)
+            editor_vis_pad(&input_pads[0]);
 #endif
         if (state->warmup == 0 && (menu_pause_run(view0) != 0 || menu_pause_run(view1) != 0))
             return 0;
@@ -344,20 +342,20 @@ static sint32 race_loop_before_frame(RACE_LOOP *state, sint32 hd)
     }
     if (state->clock_reset != game_clock_reset)
     {
-        game_sample_frame();
+        game_frame_fract = xport_frame_fract(&game_frame_index);
         state->clock_idx = game_frame_index;
         state->clock_reset = game_clock_reset;
         if (hd)
             hd_sync_proj();
     }
-    input_update_vibration(view0);
-    if (cfg->players == 2)
-        input_update_vibration(view1);
     race_update_racers(dispatch_argument);
+    for (uint32 idx = 0; idx < cfg->players; ++idx)
+    {
+        const RACE_VIEW *view = &race_views[idx];
+        const BOAT *boat = boat_player(view);
+        input_update_vibration(view, sra(boat->impact.strength, 14u), boat->contacts.points[1].penetration + boat->contacts.points[3].penetration, boat->contacts.points[1].penetration + boat->contacts.points[4].penetration, boat->contacts.points[1].height);
+    }
     race_stats_update();
-#if 0
-    perf_mark_frame();
-#endif
     if (race_cfg.mode == 8)
         boat_update_route_segs(view0);
     else if (race_cfg.mode == 5 && game_timing.ticks >= 0x0E10u)
@@ -368,19 +366,13 @@ static sint32 race_loop_before_frame(RACE_LOOP *state, sint32 hd)
     cb_dispatch_list();
     cb_traverse_list(&cb_players[0]);
     cb_traverse_list(&cb_players[1]);
-#if 0
-    perf_mark_frame();
-#endif
     camera_update(camera_for_view(view0), boat_player(view0));
-    if (game_hd_frame)
+    if (game_hd_frame || !online_view(0) || lobby_catching_up)
     {
         hd_update_player(view0);
     }
     else
         track_render_player(view0, buffer);
-#if 0
-    perf_mark_frame();
-#endif
     if (race_cfg.mode == 5)
         cd_update_audio(1);
     else
@@ -388,7 +380,7 @@ static sint32 race_loop_before_frame(RACE_LOOP *state, sint32 hd)
     if (cfg->players == 2)
     {
         camera_update(camera_for_view(view1), boat_player(view1));
-        if (game_hd_frame)
+        if (game_hd_frame || !online_view(1) || lobby_catching_up)
         {
             hd_update_player(view1);
         }
@@ -399,8 +391,9 @@ static sint32 race_loop_before_frame(RACE_LOOP *state, sint32 hd)
     }
     if (hd)
         hd_capture_frame();
-#if 0
-    perf_mark_frame();
+#if RR_LAN
+    if (online_active)
+        lobby_commit();
 #endif
     return 1;
 }
@@ -413,7 +406,7 @@ static void race_loop_after_frame(RACE_LOOP *state)
 
 static sint32 race_finish_loop(RACE_LOOP *state)
 {
-    sint32 hd = xport_hd != 0;
+    sint32 hd = online_hd() != 0;
     sint32 result;
     if (hd && !hd_ready())
         hd_seed();
@@ -433,7 +426,16 @@ static sint32 race_loop_resume(const RACE_VIEW *view0, const RACE_VIEW *view1, c
     sint32 step;
 
     race_begin_loop(&state, view0, view1, cfg, warmup);
-    step = 1;
+#if RR_LAN
+    if (online_active && lobby_restore())
+    {
+        hd_reset();
+        state.warmup = 0;
+        SetDispMask(1);
+        game_sync_frame();
+    }
+#endif
+    step = !lobby_leaving;
     while (step > 0)
     {
         if (xport_isquit())
@@ -442,16 +444,17 @@ static sint32 race_loop_resume(const RACE_VIEW *view0, const RACE_VIEW *view1, c
             break;
         }
 #ifdef _DEBUG
-        editor_vis_update();
+        if (!online_active)
+            editor_vis_update();
 #endif
-        sint32 hd = xport_hd != 0;
+        sint32 hd = online_hd() != 0;
         if (hd != state.hd)
         {
             state.hd = hd;
-            if (hd)
+            if (hd || online_active)
             {
                 hd_seed();
-                game_sample_frame();
+                game_frame_fract = xport_frame_fract(&game_frame_index);
                 state.clock_idx = game_frame_index;
             }
         }
@@ -460,35 +463,53 @@ static sint32 race_loop_resume(const RACE_VIEW *view0, const RACE_VIEW *view1, c
             step = race_loop_before_frame(&state, 0);
             if (step > 0)
             {
-                game_render_frame();
+                if (!lobby_catching_up)
+                    game_render_frame();
+                else
+                    VSync(-1);
                 race_loop_after_frame(&state);
             }
             continue;
         }
         // Poll native VBlank without coupling the render cadence to FIELD_RATE
         VSync(-1);
-        game_sample_frame();
-        while (step > 0 && state.clock_idx < game_frame_index && xport_hd)
+        game_frame_fract = xport_frame_fract(&game_frame_index);
+        while (step > 0 && (state.clock_idx < game_frame_index || lobby_catching_up) && online_hd())
         {
             ++state.clock_idx;
             step = race_loop_before_frame(&state, 1);
             if (step > 0)
                 race_loop_after_frame(&state);
             VSync(-1);
-            game_sample_frame();
+            game_frame_fract = xport_frame_fract(&game_frame_index);
+            if (lobby_catching_up)
+            {
+                state.clock_idx = game_frame_index;
+                continue;
+            }
+            // Bound catch-up after waiting for a peer
+            if (online_active && game_frame_index > state.clock_idx + 1)
+                state.clock_idx = game_frame_index - 1;
+            if (online_active && game_frame_index > state.clock_idx)
+                break;
         }
         if (step <= 0)
             break;
-        if (!xport_hd)
+        if (!online_hd())
             continue;
         hd_set_frame_fract(game_frame_fract);
         game_hd_frame = 1;
         game_render_frame();
-        xport_render_wait();
+        xport_render_wait_until(~(uint64)0);
     }
 #ifdef _DEBUG
     editor_vis_end();
 #endif
+    if (lobby_leaving)
+    {
+        hd_reset();
+        return 0;
+    }
     return step < 0 ? 0 : race_finish_loop(&state);
 }
 
@@ -527,7 +548,7 @@ static void race_init_runtime(const RACE_VIEW *view0, const RACE_VIEW *view1, co
     uint8 parameter = 5;
 
     FUNCTION_MARKER(0x80010DDC, "MAIN.EXE");
-    game_timing.frame_rate = cfg->players == 2 && !xport_hd ? game_timing.base_rate / 2 : game_timing.base_rate;
+    game_timing.frame_rate = cfg->players == 2 && !online_active && !online_hd() ? game_timing.base_rate / 2 : game_timing.base_rate;
     race_paused = 0;
     half_period = (sint32)game_timing.base_rate / 2;
     menu_pause_reset();
@@ -621,7 +642,13 @@ static void game_main_loop_continue(sint32 menu_already_returned)
         race_config_results();
         mesh_render_state.enabled = 1;
         render_capture_enabled = 0;
+#if RR_LAN
+        lobby_poll();
+#endif
         cd_load_course_assets(&race_cfg);
+#if RR_LAN
+        lobby_poll();
+#endif
         sound_init_race_audio();
         race_init_runtime(&race_views[0], &race_views[1], &race_cfg);
         effects_register_mode();
@@ -629,6 +656,9 @@ static void game_main_loop_continue(sint32 menu_already_returned)
         // Preserve the existing host quit boundary before scene cleanup
         if (xport_isquit())
             return;
+#if RR_LAN
+        lobby_finish();
+#endif
         cb_clear_active_list();
         cb_clear_list(&cb_players[0]);
         cb_clear_list(&cb_players[1]);
@@ -645,6 +675,14 @@ static void game_main_loop_continue(sint32 menu_already_returned)
     }
 }
 
+static void game_cleanup(void)
+{
+#if RR_LAN
+    online_close();
+#endif
+    hd_free();
+}
+
 void game_start(void)
 {
     FUNCTION_MARKER(0x80010184, "MAIN.EXE");
@@ -659,13 +697,11 @@ void game_start(void)
     cb_init_vblank_timer();
     cb_init_pool();
     game_init_defaults();
-    save_load();
-    xport_set_cleanup(hd_free);
+    if (!online_active)
+        save_load();
+    xport_set_cleanup(game_cleanup);
     hd_init();
     sound_init_audio();
-#if 0
-    perf_init(0);
-#endif
     game_main_loop_continue(0);
 }
 
@@ -674,14 +710,6 @@ sint32 game_draw_og_frame(void)
     sint32 players = race_cfg.players;
     sint32 idx;
 
-#if 0
-    perf_frame_end();
-    sint16 buffer = disp_state.scene_buffer;
-    uint32 *overlay_entry = render_scene_ot(render_frame(&camera_views[0], buffer));
-
-    perf_render_graph(overlay_entry, buffer);
-    perf_render_cur(overlay_entry, buffer);
-#endif
     ResetGraph(1);
     if (players == 1 && game_timing.base_rate == game_timing.frame_rate)
     {
@@ -710,6 +738,8 @@ sint32 game_draw_og_frame(void)
         {
             const RACE_VIEW *state = idx == 0 ? &race_views[0] : &race_views[1];
 
+            if (!online_view(idx))
+                continue;
             buffer_idx = disp_state.scene_buffer;
             DrawOTag(render_scene_ot(render_frame(camera_for_view(state), buffer_idx)) + 14);
             if (render_capture_enabled != 0)
@@ -731,7 +761,7 @@ sint32 game_frame_og(void)
     if (race_cfg.players == 1 && game_timing.base_rate == game_timing.frame_rate)
         cb_sync_video_field();
     else
-        VSync(2);
+        VSync(online_active ? 0 : 2);
     game_draw_og_frame();
     gpu_frame_end();
     // Host display adapter after original 0x80010960 frame submission
@@ -744,7 +774,8 @@ static sint32 game_frame_hd(void)
     if (!hd_begin_frame())
         return 0;
     for (uint32 idx = 0; idx < race_cfg.players; ++idx)
-        hd_render_player(&race_views[idx]);
+        if (online_view(idx))
+            hd_render_player(&race_views[idx]);
 #ifdef _DEBUG
     editor_vis_draw();
 #endif
@@ -766,5 +797,9 @@ uint32 xport_libsnd_sequence_call(uint32 target, uint32 argc, const uint32 *args
 
 void xport_main(void)
 {
+#if RR_LAN
+    online_run();
+#else
     game_start();
+#endif
 }

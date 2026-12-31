@@ -3,6 +3,9 @@
 #include "utils.h"
 #include "boat.h"
 #include "hd.h"
+#include "hud.h"
+#include "disp.h"
+#include "online.h"
 #include "render.h"
 #include "xport_trace.h"
 #include <stdlib.h>
@@ -61,6 +64,36 @@ void trail_marker_material(uint32 idx, RENDER_MATERIAL *dst)
     dst->uv[3] = (RENDER_TEXCOORD){tex->u3, tex->v3};
 }
 
+static void trail_render_name(const HUD_LABEL *label, uint32 *ot, sint32 scr)
+{
+    sint32 x = (sint16)scr;
+    sint32 y = (sint16)(scr >> 16);
+    if (x < 0 || x >= disp_state.view_width || y < 0 || y >= disp_state.view_height)
+        return;
+    x = clamp(x - label->width / 2, 0, disp_state.view_width - label->width);
+    y = y < 16 ? 0 : y - 16;
+    uint32 offset = render_packet_offset();
+    DR_MODE *mode = render_packet_at(offset, sizeof(*mode));
+    offset += sizeof(*mode);
+    for (uint32 idx = 0; idx < label->count; ++idx)
+    {
+        const HUD_GLYPH *glyph = &label->glyphs[idx];
+        SPRT *spr = render_packet_at(offset, sizeof(*spr));
+        offset += sizeof(*spr);
+        setSprt(spr);
+        setRGB0(spr, 128, 128, 128);
+        setXY0(spr, x, y);
+        setUV0(spr, glyph->u, glyph->v);
+        setWH(spr, glyph->w, glyph->h);
+        spr->p[0].attr = label->clut;
+        AddPrim(ot, spr);
+        x += glyph->w - 2;
+    }
+    SetDrawMode(mode, 1, 0, label->glyphs[0].tpage, NULL);
+    AddPrim(ot, mode);
+    render_packet_publish(offset);
+}
+
 sint32 trail_render_marker(BOAT *boat, uint32 *ot)
 {
     sint32 mode = boat->control.driver;
@@ -82,9 +115,16 @@ sint32 trail_render_marker(BOAT *boat, uint32 *ot)
     point.vy = boat->pos.y + 100u;
     point.vz = boat->pos.z;
     point.pad = 0;
+    depth = gte_project(&point, &scr, &flags);
+    if (online_active)
+    {
+        const HUD_LABEL *label = hud_rival_label(variant);
+        if (label && depth > 0)
+            trail_render_name(label, ot, scr);
+        return depth;
+    }
     offset = render_packet_offset();
     poly = render_packet_at(offset, sizeof(*poly));
-    depth = gte_project(&point, &scr, &flags);
     vertical = race_cfg.players == 2 ? 10 : 20;
     poly->p[0].xy.x = poly->p[2].xy.x = scr - 22u;
     poly->p[1].xy.x = poly->p[3].xy.x = scr + 22u;

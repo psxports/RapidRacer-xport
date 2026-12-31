@@ -1,3 +1,4 @@
+#include "online.h"
 #include "save.h"
 #include "profile.h"
 #include "sound.h"
@@ -13,7 +14,13 @@ enum
     SAVE_HEADER_BYTES = 4
 };
 
-static uint8 save_data[SAVE_HEADER_BYTES + SAVE_DATA_BYTES];
+static struct
+{
+    uint32 version;
+    uint8 data[SAVE_DATA_BYTES];
+} save_data;
+
+typedef char SAVE_LAYOUT[sizeof(save_data) == SAVE_HEADER_BYTES + SAVE_DATA_BYTES ? 1 : -1];
 
 // Keep persistent fields at their existing codec offsets
 static sint32 save_persistent(uint32 offset)
@@ -31,15 +38,39 @@ static sint32 save_persistent(uint32 offset)
     return 0;
 }
 
+// Preserve the offline profile even before the first file has been written
+void save_suspend(void)
+{
+    for (uint32 idx = 0; idx < SAVE_DATA_BYTES; ++idx)
+    {
+        if (save_persistent(idx))
+            save_data.data[idx] = profile_save_read_byte(idx);
+    }
+}
+
+static void save_restore_fields(void)
+{
+    for (uint32 idx = 0; idx < SAVE_DATA_BYTES; ++idx)
+    {
+        if (save_persistent(idx))
+            profile_save_write_byte(idx, save_data.data[idx]);
+    }
+}
+
+void save_resume(void)
+{
+    save_restore_fields();
+    upgrades_refresh_grid_limits();
+    name_update_cheats();
+}
+
 void save_load(void)
 {
-    sint32 size = xport_load(save_data, sizeof(save_data));
-    if (size != (sint32)sizeof(save_data) || xport_load_le32(save_data) != SAVE_VERSION)
+    sint32 size = xport_load(&save_data, sizeof(save_data));
+    if (size != (sint32)sizeof(save_data) || save_data.version != SAVE_VERSION)
         return;
     tournament_clear_extra_rounds();
-    for (uint32 idx = 0; idx < SAVE_DATA_BYTES; ++idx)
-        if (save_persistent(idx))
-            profile_save_write_byte(idx, save_data[SAVE_HEADER_BYTES + idx]);
+    save_restore_fields();
     for (uint32 idx = 0; idx < 5; ++idx)
         profile_at(idx)->reset_pending = 0;
     upgrades_refresh_grid_limits();
@@ -50,11 +81,13 @@ void save_load(void)
 
 void save_flush(void)
 {
-    xport_store_le32(save_data, SAVE_VERSION);
+    if (online_active || lobby_visible)
+        return;
+    save_data.version = SAVE_VERSION;
     for (uint32 idx = 0; idx < SAVE_DATA_BYTES; ++idx)
-        save_data[SAVE_HEADER_BYTES + idx] = save_persistent(idx) ? profile_save_read_byte(idx) : 0;
+        save_data.data[idx] = save_persistent(idx) ? profile_save_read_byte(idx) : 0;
     // Preserve the Porsche unlock and activation without startup-only cheats
-    save_data[SAVE_HEADER_BYTES + 8] &= 0x28;
-    save_data[SAVE_HEADER_BYTES + 9] = 0;
-    xport_save(save_data, sizeof(save_data));
+    save_data.data[8] &= 0x28;
+    save_data.data[9] = 0;
+    xport_save(&save_data, sizeof(save_data));
 }

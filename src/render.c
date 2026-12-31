@@ -1,3 +1,4 @@
+#include "online.h"
 #include "hud.h"
 #include "horizon.h"
 #include "pickup.h"
@@ -11,6 +12,7 @@
 #include "polygon.h"
 #include "psx_gpu.h"
 #include "render.h"
+#include <string.h>
 #include "mesh.h"
 #include "input.h"
 #include "utils.h"
@@ -70,7 +72,6 @@ void render_select_lighting(RENDER_LIGHT_SET set)
 void render_load_lighting(const uint8 *src, uint32 size)
 {
     uint32 count;
-    uint32 idx;
 
     // Disk entries contain three eight-byte lights followed by a PsyQ matrix
     if (!src || size % 56 != 0 || size / 56 > 256)
@@ -78,24 +79,8 @@ void render_load_lighting(const uint8 *src, uint32 size)
     count = size / 56;
     if (count == 0 || count > 256)
         abort();
-    for (idx = 0; idx < count; ++idx)
-    {
-        RENDER_LIGHTING *entry = &archive_lighting[idx];
-        uint32 row;
-        uint32 axis;
-
-        for (row = 0; row < 3; ++row)
-        {
-            for (axis = 0; axis < 3; ++axis)
-            {
-                entry->lights[row].vector[axis] = xport_load_le16(src + row * 8 + axis * 2);
-                entry->color.m[row][axis] = xport_load_le16(src + 24u + row * 6 + axis * 2);
-            }
-            entry->lights[row].scale = xport_load_le16(src + row * 8 + 6u);
-            entry->color.t[row] = xport_load_le32(src + 44u + row * 4);
-        }
-        src += 56;
-    }
+    typedef char RENDER_LIGHTING_LAYOUT[sizeof(RENDER_LIGHTING) == 56 ? 1 : -1];
+    memcpy(archive_lighting, src, count * sizeof(*archive_lighting));
     active_lighting = archive_lighting;
     lighting_count = count;
 }
@@ -169,7 +154,7 @@ void render_load_pal(const uint8 *src, uint32 size)
     if (!src && words != 0 || words > size / 4)
         abort();
     for (idx = 0; idx < words; ++idx)
-        archive_pal[idx] = xport_load_le32(src + 4 * idx);
+        archive_pal[idx] = (*(const uint32 *)(src + 4 * idx));
     active_pal.colors = archive_pal;
     active_pal.count = words;
 }
@@ -739,6 +724,8 @@ sint32 render_scale_proj_transform(uint32 shift)
 
 uint32 render_current_proj(const RACE_VIEW *view)
 {
+    if (online_active)
+        return (290u - render_proj_speed[view->idx]) * 512u / 368u;
     return race_cfg.players == 2 ? 200u : game_timing.base_rate == game_timing.frame_rate ? 290u - render_proj_speed[view->idx] : 290u;
 }
 

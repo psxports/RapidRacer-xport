@@ -1,3 +1,4 @@
+#include "online.h"
 #include "psx_gte.h"
 #include "psx_gpu.h"
 #include "game.h"
@@ -1096,7 +1097,7 @@ static void effects_draw_circle_frame(uint32 step)
 
 static void effects_draw_circle_scene(uint32 step, sint32 *hd)
 {
-    if (xport_hd)
+    if (online_hd())
     {
         if (!*hd || !hd_ready())
             hd_seed();
@@ -1117,7 +1118,7 @@ static void effects_draw_circle_scene(uint32 step, sint32 *hd)
 sint32 hd_effects_trans(void)
 {
     uint32 paused = race_paused;
-    sint32 hd = xport_hd;
+    sint32 hd = online_hd();
     RENDER_SAMPLE sample = render_save_sample();
     race_paused = 1;
     for (uint32 step = 1; step < 60 && !xport_isquit(); ++step)
@@ -1154,7 +1155,7 @@ sint32 effects_run_expanding_circle_trans(void)
 
             DrawSync(0);
             VSync(0);
-            if (mixed || xport_hd)
+            if (mixed || online_hd())
             {
                 mixed = 1;
                 race_paused = 1;
@@ -1196,7 +1197,7 @@ sint32 effects_run_expanding_circle_trans(void)
 
             DrawSync(0);
             VSync(0);
-            if (mixed || xport_hd)
+            if (mixed || online_hd())
             {
                 mixed = 1;
                 race_paused = 1;

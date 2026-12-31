@@ -1,4 +1,5 @@
 #include "timer.h"
+#include "online.h"
 #include "route.h"
 #include "game.h"
 #include "camera.h"
@@ -23,7 +24,6 @@ SOUND_PLAYER sound_players[2];
 static SOUND_VOICE sound_voices[24];
 static const uint32 sound_voice_mask = SPU_VOICE_VOLL | SPU_VOICE_VOLR | SPU_VOICE_NOTE | SPU_VOICE_SAMPLE_NOTE | SPU_VOICE_WDSA | SPU_VOICE_ADSR_AMODE | SPU_VOICE_ADSR_SMODE | SPU_VOICE_ADSR_RMODE | SPU_VOICE_ADSR_AR | SPU_VOICE_ADSR_DR | SPU_VOICE_ADSR_SR | SPU_VOICE_ADSR_RR | SPU_VOICE_ADSR_SL;
 
-// Temporary context boundary until the remaining view users migrate
 SOUND_PLAYER *sound_for_context(const RACE_VIEW *context)
 {
     if (context == NULL || context->idx >= 2u)
@@ -44,19 +44,63 @@ typedef struct
 } SOUND_RESERVED;
 
 static const SOUND_RESERVED sound_reserved_cfg[8] = {
-    {{62, 0, 1524, 0}, 1}, {{50, 4, 3072, 40}, 1}, {{60, 3, 1524, 10}, 0}, {{40, 2, 4096, 0}, 1}, {{54, 4, 768, 40}, 1}, {{60, 3, 1024, 10}, 0}, {{56, 4, 768, 40}, 1}, {{60, 3, 1024, 10}, 0},
+    {{62, 0, 1524, 0},  1},
+    {{50, 4, 3072, 40}, 1},
+    {{60, 3, 1524, 10}, 0},
+    {{40, 2, 4096, 0},  1},
+    {{54, 4, 768, 40},  1},
+    {{60, 3, 1024, 10}, 0},
+    {{56, 4, 768, 40},  1},
+    {{60, 3, 1024, 10}, 0},
 };
 
 static const SOUND_PRESET sound_presets[11] = {
-    {{53, 1, 4096, 240}, 512, 512}, {{60, 5, 2400, 120}, 512, 512}, {{60, 6, 2200, 120}, 512, 512}, {{60, 8, 2048, 40}, 512, 512}, {{60, 9, 2048, 16}, 512, 512}, {{60, 10, 512, 8}, 512, 512}, {{60, 12, 3000, 60}, 512, 512}, {{60, 13, 1800, 60}, 512, 512}, {{54, 14, 600, 60}, 512, 512}, {{60, 16, 2400, 30}, 512, 512}, {{60, 15, 2400, 60}, 512, 512},
+    {{53, 1, 4096, 240}, 512, 512},
+    {{60, 5, 2400, 120}, 512, 512},
+    {{60, 6, 2200, 120}, 512, 512},
+    {{60, 8, 2048, 40},  512, 512},
+    {{60, 9, 2048, 16},  512, 512},
+    {{60, 10, 512, 8},   512, 512},
+    {{60, 12, 3000, 60}, 512, 512},
+    {{60, 13, 1800, 60}, 512, 512},
+    {{54, 14, 600, 60},  512, 512},
+    {{60, 16, 2400, 30}, 512, 512},
+    {{60, 15, 2400, 60}, 512, 512},
 };
 
 static const SOUND_CFG sound_fx_cfg[14] = {
-    {60, 19, 7680, 120}, {60, 20, 8192, 120}, {60, 23, 7680, 120}, {60, 24, 7680, 120}, {60, 25, 7680, 120}, {60, 16, 5120, 120}, {60, 22, 5120, 120}, {60, 8, 5120, 120}, {60, 18, 5120, 120}, {60, 15, 5120, 120}, {60, 26, 5120, 120}, {60, 28, 5120, 60}, {60, 29, 7680, 60}, {60, 21, 7680, 60},
+    {60, 19, 7680, 120},
+    {60, 20, 8192, 120},
+    {60, 23, 7680, 120},
+    {60, 24, 7680, 120},
+    {60, 25, 7680, 120},
+    {60, 16, 5120, 120},
+    {60, 22, 5120, 120},
+    {60, 8,  5120, 120},
+    {60, 18, 5120, 120},
+    {60, 15, 5120, 120},
+    {60, 26, 5120, 120},
+    {60, 28, 5120, 60 },
+    {60, 29, 7680, 60 },
+    {60, 21, 7680, 60 },
 };
 
 static const SOUND_CFG sound_speech_cfg[15] = {
-    {60, 9, 5120, 120}, {60, 12, 5120, 120}, {60, 17, 5120, 120}, {60, 13, 5120, 120}, {60, 14, 5120, 120}, {60, 10, 5120, 120}, {60, 11, 5120, 120}, {60, 7, 5120, 120}, {60, 1, 5120, 120}, {60, 2, 5120, 120}, {60, 6, 5120, 120}, {60, 3, 5120, 120}, {60, 4, 5120, 120}, {60, 5, 5120, 120}, {60, 0, 5120, 120},
+    {60, 9,  5120, 120},
+    {60, 12, 5120, 120},
+    {60, 17, 5120, 120},
+    {60, 13, 5120, 120},
+    {60, 14, 5120, 120},
+    {60, 10, 5120, 120},
+    {60, 11, 5120, 120},
+    {60, 7,  5120, 120},
+    {60, 1,  5120, 120},
+    {60, 2,  5120, 120},
+    {60, 6,  5120, 120},
+    {60, 3,  5120, 120},
+    {60, 4,  5120, 120},
+    {60, 5,  5120, 120},
+    {60, 0,  5120, 120},
 };
 
 // VAB sample metadata and SPU RAM allocation offsets
@@ -117,7 +161,22 @@ typedef struct
     sint8 link;
 } SOUND_FX_LIMIT;
 
-static const SOUND_FX_LIMIT sound_fx_limits[14] = {{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {240, 0}, {480, 0}, {480, 1}, {480, -1}, {240, 0}, {0, 0}, {0, 0}, {120, 0}, {120, 0}};
+static const SOUND_FX_LIMIT sound_fx_limits[14] = {
+    {0,   0 },
+    {0,   0 },
+    {0,   0 },
+    {0,   0 },
+    {0,   0 },
+    {240, 0 },
+    {480, 0 },
+    {480, 1 },
+    {480, -1},
+    {240, 0 },
+    {0,   0 },
+    {0,   0 },
+    {120, 0 },
+    {120, 0 }
+};
 static uint16 sound_fx_ticks[14];
 static uint32 sound_speech_count[15];
 static uint32 sound_prev_score;
@@ -231,6 +290,8 @@ uint32 sound_queue_command(SOUND_PLAYER *state, sint32 sound, sint32 command)
     const SOUND_CFG *config = NULL;
     uint32 result;
 
+    if (lobby_catching_up && command == 2)
+        return 0;
     FUNCTION_MARKER(0x800353FC, "MAIN.EXE");
     if (command == 4)
     {
@@ -1360,14 +1421,14 @@ static sint32 sound_upload_bank(const uint8 *header, uint32 header_size, const u
         return -1;
     for (idx = 0; idx < prog_count; ++idx)
     {
-        uint16 vag = xport_load_le16(header + 2102u + 512 * idx);
+        uint16 vag = (*(const uint16 *)(header + 2102u + 512 * idx));
 
         if (vag == 0 || vag > vag_count)
             return -1;
     }
     for (idx = 0; idx < vag_count; ++idx)
     {
-        uint32 bytes = 8u * xport_load_le16(header + sizes_off + 2 * idx);
+        uint32 bytes = 8u * (*(const uint16 *)(header + sizes_off + 2 * idx));
 
         if (bytes > body_size - body_off)
             return -1;
@@ -1379,15 +1440,15 @@ static sint32 sound_upload_bank(const uint8 *header, uint32 header_size, const u
         SOUND_SAMPLE *sample = &sound_samples[base + idx];
 
         sample->note = tone[4];
-        sample->addr_idx = xport_load_le16(tone + 22u) + base - 1;
-        sample->adsr0 = xport_load_le16(tone + 16u);
-        sample->adsr1 = xport_load_le16(tone + 18u);
+        sample->addr_idx = (*(const uint16 *)(tone + 22u)) + base - 1;
+        sample->adsr0 = (*(const uint16 *)(tone + 16u));
+        sample->adsr1 = (*(const uint16 *)(tone + 18u));
     }
     SpuSetTransferMode(0);
     body_off = 0;
     for (idx = 0; idx < vag_count; ++idx)
     {
-        uint32 bytes = 8u * xport_load_le16(header + sizes_off + 2 * idx);
+        uint32 bytes = 8u * (*(const uint16 *)(header + sizes_off + 2 * idx));
         uint32 alloc = SpuMalloc(bytes);
 
         sound_allocs[base + idx] = alloc;

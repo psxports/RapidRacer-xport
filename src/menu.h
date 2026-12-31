@@ -10,6 +10,7 @@
 
 struct RACE_VIEW;
 struct GpuTimImage;
+void menu_button_image(SPRITE_IMAGE *image, uint32 view, uint32 idx);
 
 void menu_img_upload_pad(uint32 layout);
 sint32 menu_img_decode_startup(struct GpuTimImage *img);

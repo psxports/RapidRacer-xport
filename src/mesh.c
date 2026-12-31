@@ -822,8 +822,8 @@ sint32 mesh_decode_model(const uint8 *src, uint32 size, MESH_MODEL *dst)
         return 0;
     for (uint32 kind = 0; kind < 8; ++kind)
     {
-        uint32 count = xport_load_le32(src + 4 * kind);
-        uint32 offset = xport_load_le32(src + 32u + 4 * kind);
+        uint32 count = (*(const uint32 *)(src + 4 * kind));
+        uint32 offset = (*(const uint32 *)(src + 32u + 4 * kind));
         uint32 stride = strides[kind];
         if (count > INT32_MAX || count && (offset > size || count > (size - offset) / stride || count > SIZE_MAX / sizeof(MESH_FACE)))
             goto fail;
@@ -850,11 +850,11 @@ sint32 mesh_decode_model(const uint8 *src, uint32 size, MESH_MODEL *dst)
                 face->n[v] = vertices[vtx_count + v];
             if (textured)
             {
-                face->tpage = xport_load_le16(rec + n_end);
-                face->clut = xport_load_le16(rec + n_end + 2u);
+                face->tpage = (*(const uint16 *)(rec + n_end));
+                face->clut = (*(const uint16 *)(rec + n_end + 2u));
             }
             for (uint32 word = 0; word < (stride - color_offset) / 4; ++word)
-                face->colors[word] = xport_load_le32(rec + color_offset + 4 * word);
+                face->colors[word] = (*(const uint32 *)(rec + color_offset + 4 * word));
         }
     }
     mesh_clear_model(dst);

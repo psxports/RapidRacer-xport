@@ -1,3 +1,4 @@
+#include "online.h"
 #include "menu.h"
 #include "arena.h"
 #include "boat.h"
@@ -44,7 +45,22 @@ typedef struct
 
 // Rival order from MAIN.EXE 800998A0
 static const MENU_RIVAL menu_rivals[16] = {
-    {0, 0}, {1, 0}, {0, 1}, {2, 0}, {1, 1}, {2, 1}, {3, 0}, {4, 0}, {4, 1}, {5, 0}, {3, 1}, {5, 1}, {6, 0}, {7, 0}, {6, 1}, {7, 1},
+    {0, 0},
+    {1, 0},
+    {0, 1},
+    {2, 0},
+    {1, 1},
+    {2, 1},
+    {3, 0},
+    {4, 0},
+    {4, 1},
+    {5, 0},
+    {3, 1},
+    {5, 1},
+    {6, 0},
+    {7, 0},
+    {6, 1},
+    {7, 1},
 };
 
 typedef struct
@@ -56,11 +72,19 @@ typedef struct
 
 // Controller label positions in language order from MAIN.EXE 80098298..80098387
 static const MENU_LABEL_POS menu_pad_missing_pos[5][4] = {
-    {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}}, {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}}, {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}}, {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}}, {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}},
+    {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}},
+    {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}},
+    {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}},
+    {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}},
+    {{196, 91, 1}, {65436, 65436, 0}, {65436, 65436, 0}, {200, 122, 1}},
 };
 
 static const MENU_LABEL_POS menu_pad_ready_pos[5][4] = {
-    {{196, 62, 1}, {186, 91, 1}, {174, 122, 1}, {200, 151, 1}}, {{196, 62, 1}, {186, 91, 1}, {174, 122, 1}, {200, 151, 1}}, {{196, 62, 1}, {196, 91, 1}, {184, 122, 1}, {198, 151, 1}}, {{196, 62, 1}, {196, 91, 1}, {180, 122, 1}, {200, 151, 1}}, {{196, 62, 1}, {196, 91, 1}, {184, 122, 1}, {200, 151, 1}},
+    {{196, 62, 1}, {186, 91, 1}, {174, 122, 1}, {200, 151, 1}},
+    {{196, 62, 1}, {186, 91, 1}, {174, 122, 1}, {200, 151, 1}},
+    {{196, 62, 1}, {196, 91, 1}, {184, 122, 1}, {198, 151, 1}},
+    {{196, 62, 1}, {196, 91, 1}, {180, 122, 1}, {200, 151, 1}},
+    {{196, 62, 1}, {196, 91, 1}, {184, 122, 1}, {200, 151, 1}},
 };
 
 typedef struct
@@ -413,7 +437,11 @@ static MENU_DESC menu_empty_descs[2];
 
 // Descriptors from MAIN.EXE 8009689C
 static MENU_DESC menu_descs_0[5] = {
-    {1, 0, 1, 0, NULL, NULL}, {1u, 0u, 1u, 1u, NULL, NULL}, {1, 0, 1u, 2, NULL, NULL}, {1u, 0u, 1u, 3u, NULL, NULL}, {1u, 0u, 1u, 4u, NULL, NULL},
+    {1,  0,  1,  0,  NULL, NULL},
+    {1u, 0u, 1u, 1u, NULL, NULL},
+    {1,  0,  1u, 2,  NULL, NULL},
+    {1u, 0u, 1u, 3u, NULL, NULL},
+    {1u, 0u, 1u, 4u, NULL, NULL},
 };
 
 // Descriptors from MAIN.EXE 80096950
@@ -443,7 +471,12 @@ static MENU_DESC menu_descs_3[2] = {
 
 // Descriptors from MAIN.EXE 80096D2C
 static MENU_DESC menu_descs_4[6] = {
-    {4, 0, 1, 0, &menu_choice_2, NULL}, {4u, 0u, 1u, 1u, &menu_choice_3, NULL}, {4u, 0u, 1u, 2u, &menu_choice_4, NULL}, {4u, 0u, 1u, 3u, &menu_choice_5, NULL}, {4, 0u, 1u, 4u, &menu_choice_6, NULL}, {4u, 0u, 1u, 5u, &menu_choice_7, NULL},
+    {4,  0,  1,  0,  &menu_choice_2, NULL},
+    {4u, 0u, 1u, 1u, &menu_choice_3, NULL},
+    {4u, 0u, 1u, 2u, &menu_choice_4, NULL},
+    {4u, 0u, 1u, 3u, &menu_choice_5, NULL},
+    {4,  0u, 1u, 4u, &menu_choice_6, NULL},
+    {4u, 0u, 1u, 5u, &menu_choice_7, NULL},
 };
 
 // Descriptors from MAIN.EXE 80097034
@@ -481,12 +514,24 @@ static MENU_DESC menu_descs_37[3] = {
 
 // Descriptors from MAIN.EXE 80097540
 static MENU_DESC menu_descs_5[8] = {
-    {5, 0, 1, 3, NULL, &menu_visibility_8}, {5u, 0u, 1u, 1u, NULL, &menu_visibility_9}, {5u, 0u, 1u, 0u, NULL, &menu_visibility_10}, {5u, 0u, 1u, 2u, NULL, &menu_visibility_11}, {5, 0, 1u, 4u, NULL, &menu_visibility_12}, {5u, 0u, 1u, 6u, NULL, &menu_visibility_13}, {5u, 0u, 1u, 7u, NULL, &menu_visibility_14}, {5u, 0u, 1u, 5u, NULL, &menu_visibility_15},
+    {5,  0,  1,  3,  NULL, &menu_visibility_8 },
+    {5u, 0u, 1u, 1u, NULL, &menu_visibility_9 },
+    {5u, 0u, 1u, 0u, NULL, &menu_visibility_10},
+    {5u, 0u, 1u, 2u, NULL, &menu_visibility_11},
+    {5,  0,  1u, 4u, NULL, &menu_visibility_12},
+    {5u, 0u, 1u, 6u, NULL, &menu_visibility_13},
+    {5u, 0u, 1u, 7u, NULL, &menu_visibility_14},
+    {5u, 0u, 1u, 5u, NULL, &menu_visibility_15},
 };
 
 // Descriptors from MAIN.EXE 80097600
 static MENU_DESC menu_descs_10[6] = {
-    {1, 0, 1, 0, NULL, NULL}, {1u, 0u, 1u, 1u, NULL, NULL}, {1, 0, 1u, 2, NULL, NULL}, {1u, 0u, 1u, 3u, NULL, NULL}, {1, 0, 1, 4, NULL, NULL}, {1u, 0u, 1u, 5u, NULL, NULL},
+    {1,  0,  1,  0,  NULL, NULL},
+    {1u, 0u, 1u, 1u, NULL, NULL},
+    {1,  0,  1u, 2,  NULL, NULL},
+    {1u, 0u, 1u, 3u, NULL, NULL},
+    {1,  0,  1,  4,  NULL, NULL},
+    {1u, 0u, 1u, 5u, NULL, NULL},
 };
 
 // Descriptors from MAIN.EXE 800976FC
@@ -593,10 +638,10 @@ static MENU_DESC menu_descs_33[1] = {
 
 // Descriptors from MAIN.EXE 80097AE0
 static MENU_DESC menu_descs_34[4] = {
-    {4, 0, 1, 9, &menu_choice_25, NULL},
+    {4, 0, 1, 9,  &menu_choice_25, NULL},
     {4, 0, 1, 12, &menu_choice_26, NULL},
-    {4, 0, 1, 5, &menu_choice_27, NULL},
-    {4, 0, 1, 6, &menu_choice_28, NULL},
+    {4, 0, 1, 5,  &menu_choice_27, NULL},
+    {4, 0, 1, 6,  &menu_choice_28, NULL},
 };
 
 // Descriptors from MAIN.EXE 80097B8C
@@ -770,59 +815,59 @@ MENU_ASSET_COUNTS menu_asset_counts;
 
 // Configurations from MAIN.EXE 80097D94
 MENU_CONFIGURATION menu_cfg[53] = {
-    {0, 5, menu_descs_0, menu_commands_0},
-    {0, 4, menu_descs_1, menu_commands_1},
-    {0, 2, menu_descs_2, menu_commands_2},
-    {0, 2, menu_descs_3, menu_commands_3},
-    {0, 6, menu_descs_4, menu_commands_4},
-    {0, 8, menu_descs_5, menu_commands_5},
-    {0, 1, menu_descs_6, menu_commands_6},
-    {0, 1, menu_descs_7, menu_commands_7},
-    {0, 1, menu_descs_8, menu_commands_8},
-    {0, 0, NULL, 0},
-    {0, 6, menu_descs_10, menu_commands_10},
-    {0, 1, menu_descs_11, menu_commands_11},
-    {0, 1, menu_descs_12, menu_commands_12},
-    {0, 1, menu_descs_13, menu_commands_13},
-    {0, 1, menu_descs_14, menu_commands_14},
-    {0, 0, menu_descs_14, menu_commands_14},
-    {0, 0, menu_descs_14, menu_commands_14},
-    {0, 1, menu_descs_17, menu_commands_17},
-    {0, 1, menu_descs_18, menu_commands_18},
-    {0, 1, menu_descs_19, menu_commands_19},
-    {0, 1, menu_descs_20, menu_commands_20},
-    {0, 1, menu_descs_21, menu_commands_21},
-    {0, 1, menu_descs_22, menu_commands_22},
-    {0, 1, menu_descs_23, menu_commands_23},
-    {0, 0, NULL, NULL},
-    {0, 1, menu_descs_25, menu_commands_25},
-    {0, 3, menu_descs_26, menu_commands_26},
-    {0, 3, menu_descs_27, menu_commands_27},
-    {0, 3, menu_descs_28, menu_commands_28},
-    {0, 1, menu_descs_29, menu_commands_29},
-    {0, 1, menu_descs_30, menu_commands_30},
-    {0, 1, menu_descs_31, menu_commands_31},
-    {0, 1, menu_descs_32, menu_commands_32},
-    {0, 1, menu_descs_33, menu_commands_33},
-    {0, 4, menu_descs_34, menu_commands_34},
-    {0, 1, menu_descs_35, menu_commands_35},
-    {0, 2, menu_empty_descs, 0},
-    {0, 3, menu_descs_37, menu_commands_37},
-    {0, 1, menu_descs_38, menu_commands_38},
-    {0, 1, menu_descs_39, menu_commands_39},
-    {0, 1, menu_descs_40, menu_commands_40},
-    {0, 1, menu_descs_41, menu_commands_41},
-    {0, 1, menu_descs_42, menu_commands_42},
-    {0, 1, menu_descs_43, menu_commands_43},
-    {0, 1, menu_descs_44, menu_commands_44},
-    {0, 1, menu_descs_45, menu_commands_45},
-    {0, 1, menu_descs_46, menu_commands_46},
-    {0, 0, NULL, NULL},
-    {0, 1, menu_descs_48, menu_commands_48},
-    {0, 1, menu_descs_49, menu_commands_49},
-    {0, 1, menu_descs_50, menu_commands_50},
-    {0, 1, menu_descs_51, menu_commands_51},
-    {0, 0, NULL, NULL},
+    {0, 5, menu_descs_0,     menu_commands_0 },
+    {0, 4, menu_descs_1,     menu_commands_1 },
+    {0, 2, menu_descs_2,     menu_commands_2 },
+    {0, 2, menu_descs_3,     menu_commands_3 },
+    {0, 6, menu_descs_4,     menu_commands_4 },
+    {0, 8, menu_descs_5,     menu_commands_5 },
+    {0, 1, menu_descs_6,     menu_commands_6 },
+    {0, 1, menu_descs_7,     menu_commands_7 },
+    {0, 1, menu_descs_8,     menu_commands_8 },
+    {0, 0, NULL,             0               },
+    {0, 6, menu_descs_10,    menu_commands_10},
+    {0, 1, menu_descs_11,    menu_commands_11},
+    {0, 1, menu_descs_12,    menu_commands_12},
+    {0, 1, menu_descs_13,    menu_commands_13},
+    {0, 1, menu_descs_14,    menu_commands_14},
+    {0, 0, menu_descs_14,    menu_commands_14},
+    {0, 0, menu_descs_14,    menu_commands_14},
+    {0, 1, menu_descs_17,    menu_commands_17},
+    {0, 1, menu_descs_18,    menu_commands_18},
+    {0, 1, menu_descs_19,    menu_commands_19},
+    {0, 1, menu_descs_20,    menu_commands_20},
+    {0, 1, menu_descs_21,    menu_commands_21},
+    {0, 1, menu_descs_22,    menu_commands_22},
+    {0, 1, menu_descs_23,    menu_commands_23},
+    {0, 0, NULL,             NULL            },
+    {0, 1, menu_descs_25,    menu_commands_25},
+    {0, 3, menu_descs_26,    menu_commands_26},
+    {0, 3, menu_descs_27,    menu_commands_27},
+    {0, 3, menu_descs_28,    menu_commands_28},
+    {0, 1, menu_descs_29,    menu_commands_29},
+    {0, 1, menu_descs_30,    menu_commands_30},
+    {0, 1, menu_descs_31,    menu_commands_31},
+    {0, 1, menu_descs_32,    menu_commands_32},
+    {0, 1, menu_descs_33,    menu_commands_33},
+    {0, 4, menu_descs_34,    menu_commands_34},
+    {0, 1, menu_descs_35,    menu_commands_35},
+    {0, 2, menu_empty_descs, 0               },
+    {0, 3, menu_descs_37,    menu_commands_37},
+    {0, 1, menu_descs_38,    menu_commands_38},
+    {0, 1, menu_descs_39,    menu_commands_39},
+    {0, 1, menu_descs_40,    menu_commands_40},
+    {0, 1, menu_descs_41,    menu_commands_41},
+    {0, 1, menu_descs_42,    menu_commands_42},
+    {0, 1, menu_descs_43,    menu_commands_43},
+    {0, 1, menu_descs_44,    menu_commands_44},
+    {0, 1, menu_descs_45,    menu_commands_45},
+    {0, 1, menu_descs_46,    menu_commands_46},
+    {0, 0, NULL,             NULL            },
+    {0, 1, menu_descs_48,    menu_commands_48},
+    {0, 1, menu_descs_49,    menu_commands_49},
+    {0, 1, menu_descs_50,    menu_commands_50},
+    {0, 1, menu_descs_51,    menu_commands_51},
+    {0, 0, NULL,             NULL            },
 };
 
 MENU_PULSE menu_pulse;
@@ -843,7 +888,31 @@ typedef struct
 } MENU_PARAMETER;
 
 static const MENU_PARAMETER menu_parameters[] = {
-    {4, 0, &game_selection.mode, 2}, {26, 0, &game_selection.rules, 2}, {26, 1, &game_selection.players, 1}, {27, 0, &game_selection.rules, 2}, {27, 1, &game_selection.players, 1}, {28, 0, &game_selection.rules, 2}, {28, 1, &game_selection.players, 1}, {34, 0, &sound_options.mono, 2}, {34, 1, &sound_options.mode, 2}, {3, 0, 0, 1, &profile_selection.mode_choice}, {3, 1, &profile_selection.menu_slot, 2}, {26, 2, &profile_selection.rules_slot, 2}, {27, 2, &profile_selection.rules_slot, 2}, {28, 2, &profile_selection.rules_slot, 2}, {4, 1, 0, 1, &game_options.no_cur}, {4, 2, 0, 1, &game_options.split_layout}, {4, 3, 0, 1, &game_options.players_only}, {4, 4, 0, 1, &game_options.handicap[0]}, {4, 5, 0, 1, &game_options.handicap[1]}, {37, 0, 0, 1, &game_options.split_layout}, {37, 1, 0, 1, &game_options.no_cur}, {37, 2, 0, 1, &game_options.players_only}, {34, 2, &sound_options.slider_val, 2}, {34, 3, &sound_options.slider_val, 2}, {35, 0, &game_options.level, 2},
+    {4, 0, &game_selection.mode, 2},
+    {26, 0, &game_selection.rules, 2},
+    {26, 1, &game_selection.players, 1},
+    {27, 0, &game_selection.rules, 2},
+    {27, 1, &game_selection.players, 1},
+    {28, 0, &game_selection.rules, 2},
+    {28, 1, &game_selection.players, 1},
+    {34, 0, &sound_options.mono, 2},
+    {34, 1, &sound_options.mode, 2},
+    {3, 0, 0, 1, &profile_selection.mode_choice},
+    {3, 1, &profile_selection.menu_slot, 2},
+    {26, 2, &profile_selection.rules_slot, 2},
+    {27, 2, &profile_selection.rules_slot, 2},
+    {28, 2, &profile_selection.rules_slot, 2},
+    {4, 1, 0, 1, &game_options.no_cur},
+    {4, 2, 0, 1, &game_options.split_layout},
+    {4, 3, 0, 1, &game_options.players_only},
+    {4, 4, 0, 1, &game_options.handicap[0]},
+    {4, 5, 0, 1, &game_options.handicap[1]},
+    {37, 0, 0, 1, &game_options.split_layout},
+    {37, 1, 0, 1, &game_options.no_cur},
+    {37, 2, 0, 1, &game_options.players_only},
+    {34, 2, &sound_options.slider_val, 2},
+    {34, 3, &sound_options.slider_val, 2},
+    {35, 0, &game_options.level, 2},
 };
 
 // Native dongle text rows from the original BSS
@@ -1061,7 +1130,7 @@ static sint32 menu_load_course_tex(sint16 requested)
             width = 256;
             break;
         case 1:
-            if ((game_selection.flags & 4) != 0)
+            if (lobby_picking == 5 ? lobby_skin == 2 : (game_selection.flags & 4) != 0)
             {
                 strcpy(path, "\\DUCK.TEX");
                 slot = 1;
@@ -1223,8 +1292,18 @@ static void hd_menu_frame(float fract, sint32 buffer)
         return;
     if (menu_asset_counts.labels == 0)
     {
-        float pos[4][2] = {{0, 0}, {0, disp_state.height}, {disp_state.width, 0}, {disp_state.width, disp_state.height}};
-        float uv[4][2] = {{0, 0}, {0, disp_state.height}, {disp_state.width, 0}, {disp_state.width, disp_state.height}};
+        float pos[4][2] = {
+            {0,                0                },
+            {0,                disp_state.height},
+            {disp_state.width, 0                },
+            {disp_state.width, disp_state.height}
+        };
+        float uv[4][2] = {
+            {0,                0                },
+            {0,                disp_state.height},
+            {disp_state.width, 0                },
+            {disp_state.width, disp_state.height}
+        };
         hd_draw_ui_quad(pos, uv, getTPage(2, 0, disp_state.width, 0), 0, 0x808080, 512, 1, 0);
     }
     hd_spr_menu(fract, buffer);
@@ -1597,6 +1676,11 @@ static sint32 menu_prepare_resource_tables(void)
     menu_asset_defaults.sprs = rows;
     text_menu_count = string_count;
     return string_count <= 0 ? string_count : 0;
+}
+
+void menu_button_image(SPRITE_IMAGE *image, uint32 view, uint32 idx)
+{
+    spr_decode_image(image, menu_localized.images + 60u * (menu_localized.views[view].image + idx));
 }
 
 static sint32 spr_deactivate_rec_tree(MENU_DESC *desc)
@@ -3092,7 +3176,7 @@ static sint32 menu_update_state(PAD *input)
             menu_boat_select.player = 0;
             if (input->cur != 0)
                 menu_state.state_ticks = 0;
-            if (menu_state.state_ticks >= 1500)
+            if (!online_active && menu_state.state_ticks >= 1500)
             {
                 uint8 profile_idx;
 
@@ -3270,7 +3354,7 @@ static sint32 menu_update_state(PAD *input)
         text_show_pause(menu_state.language);
         menu_state.pad_missing = 1;
     }
-    if (input_pads[1].type == -1 && state != 1 && (uint8)game_selection.players >= 2u && handled == 0)
+    if (!lobby_picking && input_pads[1].type == -1 && state != 1 && (uint8)game_selection.players >= 2u && handled == 0)
     {
         text_show_pause(menu_state.language);
         menu_state.pad_missing = 1;
@@ -3342,12 +3426,94 @@ static int menu_run_i(PAD *input, uint8 *warmup, sint32 hd)
         input_pads[1].pressed = 0;
         input_pads[1].cur = 0;
     }
+#if RR_LAN
+    #ifdef _DEBUG
+    if (!online_active && !lobby_visible && menu_state.state_ticks == 2 && getenv("RR_NET_TRACE"))
+    {
+        fprintf(stderr, "MENU %d\n", cfg);
+        fflush(stderr);
+    }
+    #endif
+    PAD filtered;
+    static sint32 multiplayer;
+    uint16 pressed = active_input->pressed;
+    if (cfg != 1 || online_active)
+        multiplayer = 0;
+    if (!online_active && !lobby_visible && cfg == 1)
+    {
+        if (multiplayer)
+        {
+            if (pressed & (PADLup | PADLdown | PADRup | PADRright))
+            {
+                menu_cfg[1].selection = menu_state.selection = pressed & PADLup ? 3 : 0;
+                menu_state.sound = 0;
+                spr_activate_rec_tree(menu_cfg[1].descs + menu_state.selection);
+                multiplayer = 0;
+            }
+            filtered = *active_input;
+            filtered.pressed = filtered.cur = 0;
+            active_input = &filtered;
+        }
+        else if ((menu_state.selection == 3 && (pressed & PADLdown)) || (!menu_state.selection && (pressed & PADLup)))
+        {
+            spr_deactivate_rec_tree(menu_cfg[1].descs + menu_state.selection);
+            multiplayer = 1;
+            menu_state.sound = 0;
+            filtered = *active_input;
+            filtered.pressed = filtered.cur = 0;
+            active_input = &filtered;
+        }
+    }
+    if (lobby_visible || (!online_active && cfg == 1 && ((pressed & PADselect) || (multiplayer && (pressed & PADRdown)))))
+    {
+        if (multiplayer)
+            spr_activate_rec_tree(menu_cfg[1].descs + menu_state.selection);
+        sint32 picking = lobby_picking;
+        sint32 panel = lobby_menu(lobby_visible ? pressed : 0);
+        multiplayer = !panel && cfg == 1;
+        if (multiplayer)
+            spr_deactivate_rec_tree(menu_cfg[1].descs + menu_state.selection);
+        if (picking != lobby_picking)
+        {
+            menu_apply_state_trans();
+            menu_state.input_enabled = 0;
+            return 1;
+        }
+        if (panel && !lobby_picking)
+            return 1;
+        uint16 mask = lobby_picking == 5 || lobby_picking == 10 ? PADLleft | PADLright : 0;
+        if (lobby_picking == 5 && lobby_skin == 2)
+            mask = 0;
+        if (lobby_picking == 10 && menu_course_select.level == 3)
+            mask |= PADRleft | PADLup | PADLdown;
+        filtered = *active_input;
+        active_input = &filtered;
+        active_input->pressed &= mask;
+        active_input->cur &= mask;
+    }
+#endif
     menu_process_input_commands(active_input);
     menu_update_state(active_input);
     menu_state.input_enabled = menu_is_halfword_zero(active_input);
     menu_apply_state_trans();
     menu_select_upload_images();
+#if RR_LAN
+    if (lobby_picking == 5)
+    {
+        if (lobby_skin)
+        {
+            text_hud[31 + 10 * menu_boat_select.boat].visible = 0;
+            text_menu_line(lobby_skin == 2 ? "DUCK" : "BOXSTER", 158, 160, 1);
+        }
+        text_menu_line("L1   VEHICLE TYPE   R1", 368, 215, 2);
+    }
+#endif
     text_render_recs();
+#if RR_LAN
+    if (!online_active && menu_state.scr == 1)
+        text_menu_label("MULTIPLAYER", 256, menu_cfg[1].commands == menu_commands_1 ? 182 : 153, 300, 0,
+                        multiplayer ? TEXT_FOCUS : TEXT_DIM, 1);
+#endif
     menu_update_desc_select();
     menu_render_frame(hd);
     if (!hd)
@@ -3370,7 +3536,7 @@ static sint32 menu_loop(PAD *input)
     {
         if (xport_isquit())
             return 0;
-        if (!xport_hd)
+        if (!online_hd())
         {
             if (hd)
             {
@@ -3383,7 +3549,10 @@ static sint32 menu_loop(PAD *input)
             continue;
         }
         VSync(-1);
-        game_sample_frame();
+#if RR_LAN
+        lobby_text_poll();
+#endif
+        game_frame_fract = xport_frame_fract(&game_frame_index);
         if (!hd)
         {
             hd = 1;
@@ -3393,7 +3562,7 @@ static sint32 menu_loop(PAD *input)
             text_render_recs();
             hd_spr_prepare_menu();
         }
-        while (clock_idx < game_frame_index && menu_state.running && xport_hd)
+        while (clock_idx < game_frame_index && menu_state.running && online_hd())
         {
             ++clock_idx;
             if (!menu_run_i(input, &warmup, 1))
@@ -3403,12 +3572,20 @@ static sint32 menu_loop(PAD *input)
             menu_after_swap(&warmup, 1);
             hd_spr_prepare_menu();
             VSync(-1);
-            game_sample_frame();
+#if RR_LAN
+            lobby_text_poll();
+#endif
+            game_frame_fract = xport_frame_fract(&game_frame_index);
+            // Bound catch-up after waiting for a peer
+            if (online_active && game_frame_index > clock_idx + 1)
+                clock_idx = game_frame_index - 1;
+            if (online_active && game_frame_index > clock_idx)
+                break;
         }
-        if (!menu_state.running || !xport_hd)
+        if (!menu_state.running || !online_hd())
             continue;
         hd_menu_frame(game_frame_fract, buffer);
-        xport_render_wait();
+        xport_render_wait_until(~(uint64)0);
     }
     return 0;
 }
@@ -3460,22 +3637,16 @@ static sint32 menu_load_localized_data(void)
     packed = buffer;
     for (idx = 0; idx < 3; ++idx)
     {
-        sint16 dimension = xport_load_le16(packed + 10 + 2 * idx);
-        uint32 offset = xport_load_le32(packed + 20 + 4 * idx);
+        sint16 dimension = (*(const uint16 *)(packed + 10 + 2 * idx));
+        uint32 offset = (*(const uint32 *)(packed + 20 + 4 * idx));
         text_load_kerning(idx, packed + offset, dimension);
     }
-    views = packed + xport_load_le32(packed + 48);
-    for (idx = 0; idx < 60; ++idx)
-    {
-        MENU_RESOURCE_VIEW *view = menu_localized.views + idx;
-        view->image = xport_load_le16(views + 8 * idx);
-        view->string = xport_load_le16(views + 8 * idx + 2);
-        view->images = xport_load_le16(views + 8 * idx + 4);
-        view->strings = xport_load_le16(views + 8 * idx + 6);
-    }
-    menu_localized.images = packed + xport_load_le32(packed + 36);
-    menu_localized.text = packed + xport_load_le32(packed + 44);
-    menu_localized.strings = (char *)packed + xport_load_le32(packed + 52);
+    views = packed + (*(const uint32 *)(packed + 48));
+    typedef char MENU_VIEW_LAYOUT[sizeof(MENU_RESOURCE_VIEW) == 8 ? 1 : -1];
+    memcpy(menu_localized.views, views, sizeof(menu_localized.views));
+    menu_localized.images = packed + (*(const uint32 *)(packed + 36));
+    menu_localized.text = packed + (*(const uint32 *)(packed + 44));
+    menu_localized.strings = (char *)packed + (*(const uint32 *)(packed + 52));
     menu_load_course_tex(1);
     menu_load_course_tex(2);
     return menu_load_course_tex(3);
@@ -3511,7 +3682,7 @@ static sint32 menu_init_mode(void)
     menu_state.selection = 0;
     menu_notice.val = 0;
     menu_notice.type = 0;
-    menu_cfg[1].selection = game_selection.menu_variant == 1;
+    menu_cfg[1].selection = online_active || game_selection.menu_variant == 1;
     return 1;
 }
 
@@ -3612,7 +3783,7 @@ static sint32 menu_frame_loop(void)
     menu_assets.refresh_enabled = 0;
     if (game_selection.ready == 0)
     {
-        menu_state.scr = 0;
+        menu_state.scr = lobby_visible ? 1 : 0;
         menu_cfg[0].selection = menu_state.language;
         game_selection.event = menu_state.scr;
     }
@@ -3631,7 +3802,7 @@ static sint32 menu_frame_loop(void)
     PutDispEnv(disp_disp_env(idx));
     PutDrawEnv(disp_draw_env(idx));
     menu_dispatch_state();
-    menu_cfg[1].selection = 0;
+    menu_cfg[1].selection = online_active;
     menu_prepare_rec_grps();
     text_init_hud();
     menu_state.input_enabled = 0;
@@ -3814,7 +3985,7 @@ sint32 menu_load_tex(SPRITE_IMAGE *state, const char *prefix)
     snprintf(path, sizeof(path), "%s%s", prefix, state->path);
     arena_push();
     data = cd_load_file_bytes(path, &size);
-    if (!data || size < 4 || xport_load_le32(data) != 0x10 || !gpu_decode_tim_body(data + 4u, size - 4, &info))
+    if (!data || size < 4 || (*(const uint32 *)(data)) != 0x10 || !gpu_decode_tim_body(data + 4u, size - 4, &info))
         abort();
     state->tpage_x = info.pixels.x;
     state->tpage_y = info.pixels.y;

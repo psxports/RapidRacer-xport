@@ -1,3 +1,4 @@
+#include "online.h"
 #include "game.h"
 #include "menu.h"
 #include "track.h"
@@ -138,7 +139,7 @@ sint32 disp_init_envs(void)
     sint32 player, buffer;
 
     FUNCTION_MARKER(0x80014D54, "MAIN.EXE");
-    if (mode == 2)
+    if (mode == 2 && !online_active)
     {
         if (race_cfg.layout == mode)
             half_width /= 2;
@@ -163,7 +164,7 @@ sint32 disp_init_envs(void)
             sint32 x = draw_page->x;
             sint32 y = draw_page->y;
             frame->viewport = *draw_page;
-            if (player != 0)
+            if (player != 0 && !online_active)
             {
                 if (race_cfg.layout == 2)
                     x += half_width;

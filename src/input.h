@@ -37,7 +37,7 @@ extern INPUT_CALIB input_calib;
 extern CONTROLLER_CALIBRATION input_calibrations[2];
 extern PAD input_pads[2];
 void input_init(void);
-void input_update_vibration(const struct RACE_VIEW *context);
+void input_update_vibration(const struct RACE_VIEW *context, sint32 impact, sint32 left, sint32 right, sint32 height);
 void input_stop_vibration(void);
 
 PAD *input_for_context(const struct RACE_VIEW *context);

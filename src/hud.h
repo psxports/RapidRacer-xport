@@ -58,6 +58,14 @@ typedef struct
     uint16 u, v, w, h, tpage;
 } HUD_GLYPH;
 
+typedef struct
+{
+    HUD_GLYPH glyphs[16];
+    uint16 count, width, clut;
+} HUD_LABEL;
+
+void hud_network_wait(sint32 loading, uint32 seconds);
+extern const HUD_LABEL *hud_rival_label(uint32 slot);
 extern const HUD_SPRITE *hud_geom;
 
 extern HUD hud_state;

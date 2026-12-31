@@ -1,3 +1,4 @@
+#include "online.h"
 #include "text.h"
 #include "sprite.h"
 #include "psx_gpu.h"
@@ -84,18 +85,18 @@ void spr_decode_image(SPRITE_IMAGE *image, const uint8 *src)
     image->path[60] = 0;
     image->mode = src[30];
     image->reserved = src[31];
-    image->u = xport_load_le16(src + 32);
-    image->v = xport_load_le16(src + 34);
-    image->width = xport_load_le16(src + 36);
-    image->height = xport_load_le16(src + 38);
-    image->tpage_x = xport_load_le16(src + 40);
-    image->tpage_y = xport_load_le16(src + 42);
-    image->clut_x = xport_load_le16(src + 44);
-    image->clut_y = xport_load_le16(src + 46);
-    image->x = xport_load_le16(src + 48);
-    image->y = xport_load_le16(src + 50);
-    image->tpage = xport_load_le16(src + 52);
-    image->clut = xport_load_le16(src + 54);
+    image->u = (*(const uint16 *)(src + 32));
+    image->v = (*(const uint16 *)(src + 34));
+    image->width = (*(const uint16 *)(src + 36));
+    image->height = (*(const uint16 *)(src + 38));
+    image->tpage_x = (*(const uint16 *)(src + 40));
+    image->tpage_y = (*(const uint16 *)(src + 42));
+    image->clut_x = (*(const uint16 *)(src + 44));
+    image->clut_y = (*(const uint16 *)(src + 46));
+    image->x = (*(const uint16 *)(src + 48));
+    image->y = (*(const uint16 *)(src + 50));
+    image->tpage = (*(const uint16 *)(src + 52));
+    image->clut = (*(const uint16 *)(src + 54));
 }
 
 static void spr_encode_image(const SPRITE_IMAGE *image, uint8 *target)
@@ -1171,6 +1172,22 @@ sint32 spr_submit_grps(sint32 ordering_idx)
     return (sint16)ordering_idx;
 }
 
+static uint32 spr_text_color(const TEXT_GLYPH *glyph)
+{
+    switch (glyph->tone)
+    {
+        case TEXT_FOCUS:
+        case TEXT_SELECTED:
+            return 0x30CDD8;
+        case TEXT_ACCENT:
+            return 0x549358;
+        case TEXT_DIM:
+            return 0x426856;
+        default:
+            return 0x808080;
+    }
+}
+
 sint32 spr_submit_pools(sint32 ordering_idx)
 {
     sint32 grp;
@@ -1190,6 +1207,9 @@ sint32 spr_submit_pools(sint32 ordering_idx)
             {
                 const TEXT_GLYPH *src = &text_fonts[grp].pending[buffer][glyph];
                 SPRT *packet = &spr_text_packets[grp][buffer][glyph];
+                uint32 color = spr_text_color(src);
+                setRGB0(packet, color, color >> 8, color >> 16);
+                setSemiTrans(packet, src->tone == TEXT_DIM);
                 setXY0(packet, src->x, src->y);
                 setUV0(packet, src->u, src->v);
                 setWH(packet, src->width, src->height);
@@ -1385,16 +1405,77 @@ static void hd_spr_pools(sint32 buffer)
         {
             const TEXT_GLYPH *glyph = &font->pending[buffer][idx];
             const SPRT *spr = &spr_text_packets[grp][buffer][idx];
-            hd_spr_rect(glyph->x, glyph->y, glyph->width, glyph->height, glyph->u, glyph->v, spr_text_modes[grp][buffer].code[0] & 0x1ff, spr->p[0].attr, spr->rgbc.rgbc, 1, (spr->rgbc.code & 2) != 0);
+            hd_spr_rect(glyph->x, glyph->y, glyph->width, glyph->height, glyph->u, glyph->v, spr_text_modes[grp][buffer].code[0] & 0x1ff, spr->p[0].attr, spr_text_color(glyph), 1, glyph->tone == TEXT_DIM);
         }
     }
 }
 
+#if RR_LAN
+static void hd_spr_menu_icon(uint32 view, uint32 idx, uint16 x, uint16 y)
+{
+    SPRITE_IMAGE image;
+    menu_button_image(&image, view, idx);
+    hd_spr_rect(x, y, image.width, image.height, image.u, image.v, getTPage(image.mode, 0, image.tpage_x, image.tpage_y),
+                getClut(image.clut_x, image.clut_y), 0x808080, 1, 0);
+}
+
+static void hd_spr_focus(sint32 buffer)
+{
+    sint32 left = 512, right = 0, top = 256, bottom = 0;
+    for (uint32 idx = 0; idx < TEXT_FONT_COUNT; ++idx)
+    {
+        const TEXT_FONT *font = &text_fonts[idx];
+        for (uint32 i = 0; i < font->pending_count[buffer]; ++i)
+        {
+            const TEXT_GLYPH *g = &font->pending[buffer][i];
+            if (g->tone != TEXT_FOCUS)
+                continue;
+            if (g->x < left)
+                left = g->x;
+            if (g->x + g->width > right)
+                right = g->x + g->width;
+            if (g->y < top)
+                top = g->y;
+            if (g->y + g->height > bottom)
+                bottom = g->y + g->height;
+        }
+    }
+    if (left >= right)
+        return;
+    // Use the original adjustment arrows beside the selected label
+    sint32 y = (top + bottom - 19) / 2;
+    sint32 gap = 5 + abs((sint32)(xport_frame() % 40) - 20) / 4;
+    sint32 wheel = lobby_visible && !lobby_picking && lobby_buttons == LOBBY_TYPE;
+    hd_spr_menu_icon(44, wheel ? 7 : 8, left - gap - 12, y);
+    hd_spr_menu_icon(44, wheel ? 8 : 7, right + gap, y);
+}
+#endif
+
 void hd_spr_menu(float fract, sint32 buffer)
 {
     hd_spr_grps(fract);
-    hd_spr_layers(fract);
-    hd_spr_lines(buffer);
+#if RR_LAN
+    if (lobby_visible && !lobby_picking)
+    {
+        hd_spr_menu_icon(25, 3, 355, 16);
+        if (lobby_buttons != LOBBY_NOTICE)
+        {
+            hd_spr_menu_icon(25, 5, 60, 213);
+            hd_spr_menu_icon(25, 7, 136, 213);
+            if (lobby_buttons == LOBBY_CHAT || lobby_buttons == LOBBY_TYPE)
+                hd_spr_menu_icon(25, 8, 226, 213);
+        }
+    }
+    else
+#endif
+    {
+        hd_spr_layers(fract);
+        hd_spr_lines(buffer);
+    }
+#if RR_LAN
+    if (lobby_visible || menu_state.scr == 1)
+        hd_spr_focus(buffer);
+#endif
     hd_spr_pools(buffer);
 }
 

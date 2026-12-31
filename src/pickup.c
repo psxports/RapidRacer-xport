@@ -31,6 +31,49 @@ static uint8 pickup_restore_idx;
 
 PICKUP_HUD pickup_hud[4];
 
+void pickup_capture(PICKUP_SNAPSHOT *snapshot)
+{
+    snapshot->idx = pickup_restore_idx;
+    for (uint32 i = 0; i < 2; ++i)
+    {
+        const PICKUP_RESTORE_BUF *buf = &pickup_restore_bufs[i];
+        snapshot->count[i] = buf->count;
+        for (uint32 j = 0; j < buf->count; ++j)
+        {
+            const PICKUP_RESTORE *entry = &buf->entries[j];
+            size_t offset = (uintptr_t)entry->vtx - (uintptr_t)route_resources.storage;
+            uint32 seg = (uint32)(offset / sizeof(ROUTE_SEGMENT));
+            snapshot->vertex[i][j] = seg * ROUTE_VERTEX_CAPACITY + (uint32)(entry->vtx - route_resources.storage[seg].vertices);
+            snapshot->type[i][j] = entry->type;
+        }
+    }
+}
+
+sint32 pickup_apply(const PICKUP_SNAPSHOT *snapshot)
+{
+    PICKUP_RESTORE_BUF pending[2] = {0};
+    if (snapshot->idx >= 2)
+        return 0;
+    for (uint32 i = 0; i < 2; ++i)
+    {
+        if (snapshot->count[i] > 40)
+            return 0;
+        pending[i].count = snapshot->count[i];
+        for (uint32 j = 0; j < pending[i].count; ++j)
+        {
+            uint32 idx = snapshot->vertex[i][j];
+            if (idx >= route_resources.owned_count * ROUTE_VERTEX_CAPACITY || snapshot->type[i][j] > 7)
+                return 0;
+            pending[i].entries[j].vtx = &route_resources.storage[idx / ROUTE_VERTEX_CAPACITY].vertices[idx % ROUTE_VERTEX_CAPACITY];
+            pending[i].entries[j].type = snapshot->type[i][j];
+        }
+    }
+    pickup_restore_idx = snapshot->idx;
+    pickup_restore_bufs[0] = pending[0];
+    pickup_restore_bufs[1] = pending[1];
+    return 1;
+}
+
 void pickup_reset(void)
 {
     pickup_restore_bufs[0].count = 0;

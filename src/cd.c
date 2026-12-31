@@ -1,3 +1,4 @@
+#include "online.h"
 #include "callbacks.h"
 #include "route.h"
 #include "render.h"
@@ -61,7 +62,7 @@ static sint32 cd_upload_image_clut(const uint8 *src, uint32 size)
     GpuTimImage image;
 
     FUNCTION_MARKER(0x8002BAE8, "MAIN.EXE");
-    if (!src || size < 4 || xport_load_le32(src) != 0x10 || !gpu_decode_tim_body(src + 4u, size - 4, &image))
+    if (!src || size < 4 || (*(const uint32 *)(src)) != 0x10 || !gpu_decode_tim_body(src + 4u, size - 4, &image))
         abort();
     if (image.clut_data)
         LoadImagePSX(&image.clut, (uint32 *)image.clut_data);
@@ -230,17 +231,17 @@ static sint32 cd_load_versioned_rec_archive(const uint8 *src, uint32 size, sint3
     uint32 pal_words;
 
     FUNCTION_MARKER(0x8002BF90, "MAIN.EXE");
-    if (!src || size < 8 || xport_load_le16(src) != 0xBABE)
+    if (!src || size < 8 || (*(const uint16 *)(src)) != 0xBABE)
         return 0;
-    version = xport_load_le16(src + 2u);
+    version = (*(const uint16 *)(src + 2u));
     if (version < 4u || version > 7u)
         return 0;
     if (version >= 5u)
     {
         if (size < (version == 5 ? 16u : 20u))
             return 0;
-        pal_words = xport_load_le32(src + (version == 5 ? 8u : 12u));
-        light_words = xport_load_le32(src + (version == 5 ? 12u : 16u));
+        pal_words = (*(const uint32 *)(src + (version == 5 ? 8u : 12u)));
+        light_words = (*(const uint32 *)(src + (version == 5 ? 12u : 16u)));
         if (pal_words > size / 4 || light_words > pal_words)
             return 0;
         light_off = light_words * 4;
@@ -318,7 +319,7 @@ static sint32 cd_load_model_archive(void)
             continue;
         for (player = 0; player < players; ++player)
         {
-            if (!mesh_load_boat_models(&decoded, participant->boat, model, participant->variant, game_selection.flags, &models[player][rec]))
+            if (!mesh_load_boat_models(&decoded, participant->boat, model, participant->variant, lobby_flags(kind - 2u, game_selection.flags), &models[player][rec]))
                 goto fail;
         }
     }
@@ -384,6 +385,9 @@ sint32 cd_load_course_assets(const RACE_CFG *cfg)
     {
         snprintf(filename, sizeof(filename), race_cfg.players == 1 ? "VRAM%d.IFF" : "VRAM%d_2P.IFF", (sint16)race_selection.resource);
         cd_load_archive_assets(filename);
+        // Generated segments reference section one without a COURSE.GPH archive
+        track_clear_sections();
+        track_sections.count = 1;
         route_gen_init_fractal(cfg);
     }
     else

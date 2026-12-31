@@ -1,3 +1,4 @@
+#include "online.h"
 #include "menu_pause.h"
 #include "menu.h"
 #include "game.h"
@@ -536,7 +537,7 @@ sint32 menu_pause_run(const RACE_VIEW *context)
     uint8 exit_requested = 0;
     uint8 mode_eight = 0;
     sint32 forced = 0;
-    sint32 hd_pause = xport_hd;
+    sint32 hd_pause = online_hd();
 
     FUNCTION_MARKER(0x80011540, "MAIN.EXE");
     if (race_cfg.mode == 5)
@@ -569,7 +570,7 @@ sint32 menu_pause_run(const RACE_VIEW *context)
         hd_seed();
     disp_state.scene_buffer = 1 - buffer_idx;
     pause_capture = 0;
-    if (!xport_hd)
+    if (!online_hd())
     {
         fb_submit_strips();
         fb_capture_strips();
@@ -747,7 +748,7 @@ sint32 menu_pause_run(const RACE_VIEW *context)
 
         DrawSync(0);
         VSync(0);
-        if (xport_hd)
+        if (online_hd())
         {
             if (!hd_pause)
                 hd_seed();

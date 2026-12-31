@@ -22,6 +22,14 @@ extern PICKUP_HUD pickup_hud[4];
 
 struct BOAT_MENU;
 
+typedef struct
+{
+    uint32 vertex[2][40];
+    uint8 type[2][40], count[2], idx;
+} PICKUP_SNAPSHOT;
+
+void pickup_capture(PICKUP_SNAPSHOT *snapshot);
+sint32 pickup_apply(const PICKUP_SNAPSHOT *snapshot);
 void pickup_reset(void);
 void pickup_restore(void);
 

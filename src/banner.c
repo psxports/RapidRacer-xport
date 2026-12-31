@@ -199,8 +199,8 @@ static void banner_draw_tiles(uint32 dst[16][8], const uint8 *src, const uint16 
         {
             if ((col & 7) == 0)
             {
-                lo = xport_load_le32(src);
-                hi = xport_load_le32(src + 8);
+                lo = (*(const uint32 *)(src));
+                hi = (*(const uint32 *)(src + 8));
                 src += 4;
             }
             dst[col][row] = pal[lo & 15] | (uint32)pal[hi & 15] << 16;

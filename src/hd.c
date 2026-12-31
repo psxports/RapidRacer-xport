@@ -1,3 +1,4 @@
+#include "online.h"
 #include "hd.h"
 #include "vid.h"
 #include "psx_gpu.h"
@@ -709,12 +710,14 @@ static float hd_proj(const RACE_VIEW *view, sint32 update)
         *speed += (target - *speed) * (1.0f / 32);
         *speed = fminf(130, *speed);
     }
+    if (online_active)
+        return (290 - hd_proj_speed[view->idx]) * 512.0f / 368;
     return race_cfg.players == 2 ? 200 : game_timing.base_rate == game_timing.frame_rate ? 290 - hd_proj_speed[view->idx] : 290;
 }
 
 static float hd_ref_aspect(void)
 {
-    return race_cfg.players == 2 ? race_cfg.layout == 2 ? 2.0f / 3.0f : 8.0f / 3.0f : 4.0f / 3.0f;
+    return !online_active && race_cfg.players == 2 ? race_cfg.layout == 2 ? 2.0f / 3.0f : 8.0f / 3.0f : 4.0f / 3.0f;
 }
 
 // Preserve the OG camera's pixel aspect while extending the horizontal view
@@ -1186,7 +1189,7 @@ static void hd_capture_boat(const BOAT *boat, HD_POSE *pose, HD_TRAIL *trail)
 
 void hd_reset_boat(const BOAT *boat)
 {
-    if (!xport_hd)
+    if (!online_hd())
         return;
     uint32 idx = hd_boat_idx(boat);
     for (uint32 frame = 0; frame < 2; ++frame)
@@ -2822,7 +2825,7 @@ static void hd_resize_views(void)
     sint32 width, height;
     vid_resize(&width, &height);
     hd_views[0] = hd_views[1] = (VID_RECT){0, 0, width, height};
-    if (race_cfg.players == 2)
+    if (race_cfg.players == 2 && !online_active)
     {
         if (race_cfg.layout != 2)
         {
@@ -3093,6 +3096,33 @@ void hd_draw_ui_quad(const float pos[4][2], const float uv[4][2], uint16 tpage, 
         hd_clip_draw(vertices, 6, transparent, *rect);
 }
 
+static void hd_rival_name(const RACE_VIEW *view, uint32 slot, const VID_VERTEX *center)
+{
+    const HUD_LABEL *label = hud_rival_label(slot);
+    if (!label)
+        return;
+    const VID_RECT *rect = &hd_views[view->idx];
+    float nx = center->pos[0] / center->pos[3];
+    float ny = center->pos[1] / center->pos[3];
+    if (fabsf(nx) > 1 || fabsf(ny) > 1)
+        return;
+    // Convert the projected point to the centered HUD coordinate system
+    float aspect = rect->w / (rect->h * hd_ref_aspect());
+    float width = disp_state.view_width * fmaxf(1, aspect);
+    float height = disp_state.view_height * fmaxf(1, 1 / aspect);
+    float x = 0.5f * (disp_state.view_width + nx * width - label->width);
+    float y = 0.5f * (disp_state.view_height - ny * height) - 16;
+    float left = 0.5f * (disp_state.view_width - width);
+    x = fmaxf(left, fminf(x, left + width - label->width));
+    y = fmaxf(y, 0.5f * (disp_state.view_height - height));
+    for (uint32 idx = 0; idx < label->count; ++idx)
+    {
+        const HUD_GLYPH *glyph = &label->glyphs[idx];
+        hd_draw_sprite(view, x, y, glyph->w, glyph->h, glyph->u, glyph->v, glyph->tpage, label->clut, 0x808080);
+        x += glyph->w - 2;
+    }
+}
+
 static void hd_player_markers(const RACE_VIEW *view, float focal)
 {
     static const uint8 order[6] = {0, 1, 2, 2, 1, 3};
@@ -3116,6 +3146,11 @@ static void hd_player_markers(const RACE_VIEW *view, float focal)
         hd_cull_point(&center, camera_for_view(view), NULL, point, focal);
         if (center.pos[3] < 16 || center.pos[3] >= HD_FAR_Z)
             continue;
+        if (online_active)
+        {
+            hd_rival_name(view, boat->control.driver - 2, &center);
+            continue;
+        }
         trail_marker_material(boat->control.driver == 2 ? 0 : 1, &tex);
         entry = hd_material(1, tex.tpage, tex.clut, VID_BLEND_NONE, HD_DEPTH_NONE);
         mesh = hd_mesh_3d(6);
@@ -3820,6 +3855,40 @@ static void hd_race_stats_bars(const RACE_VIEW *view)
     hd_clip_draw(vertices, 12, hd_material(0, 0, 0, VID_BLEND_NONE, HD_DEPTH_NONE), hd_views[view->idx]);
 }
 
+static void hd_divider(const RACE_VIEW *view)
+{
+    static const uint8 order[6] = {0, 1, 2, 2, 1, 3};
+    VID_VERTEX vertices[6] = {0};
+    if (online_active || race_cfg.players != 2)
+        return;
+    float left = -1, right = 1, top = 1, bottom = -1;
+    if (race_cfg.layout == 2)
+    {
+        float width = 2.0f / disp_state.view_width;
+        if (view->idx == 0)
+            left = right - width;
+        else
+            right = left + width;
+    }
+    else
+    {
+        float height = 2.0f / disp_state.view_height;
+        if (view->idx == 0)
+            top = bottom + height;
+        else
+            bottom = top - height;
+    }
+    for (uint32 idx = 0; idx < 6; ++idx)
+    {
+        uint32 corner = order[idx];
+        vertices[idx].pos[0] = corner & 1 ? right : left;
+        vertices[idx].pos[1] = corner & 2 ? bottom : top;
+        vertices[idx].pos[3] = 1;
+        vertices[idx].color[3] = 1;
+    }
+    hd_clip_draw(vertices, 6, hd_material(0, 0, 0, VID_BLEND_NONE, HD_DEPTH_NONE), hd_views[view->idx]);
+}
+
 void hd_render_player(const RACE_VIEW *view)
 {
     float focal;
@@ -3843,6 +3912,7 @@ void hd_render_player(const RACE_VIEW *view)
         hd_race_results(view);
     }
     hd_race_stats_bars(view);
+    hd_divider(view);
     hd_flush_ui();
     hd_pose_active = 0;
 }
@@ -3866,11 +3936,14 @@ sint32 hd_begin_scene(void)
     hd_pose_active = 1;
     for (uint32 idx = 0; idx < race_cfg.players; ++idx)
     {
+        if (!online_view(idx))
+            continue;
         const RACE_VIEW *player = &race_views[idx];
         float focal = 2.0f * hd_proj(player, 0) / disp_state.view_height;
         hd_focals[idx] = focal;
         hd_scene(player, focal, 0);
         hd_hud_background(player);
+        hd_divider(player);
     }
     hd_pose_active = 0;
     return 1;

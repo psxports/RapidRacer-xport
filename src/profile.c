@@ -1,3 +1,4 @@
+#include "online.h"
 #include "profile.h"
 #include "arena.h"
 #include "boat.h"
@@ -999,7 +1000,7 @@ void profile_reset_grid_flags(void)
 uint8 profile_is_unlocked(sint16 idx)
 {
     FUNCTION_MARKER(0x80055EC8, "MAIN.EXE");
-    return profile_cur()->availability[idx] == 1;
+    return online_active || lobby_picking || profile_cur()->availability[idx] == 1;
 }
 
 uint32 profile_update_best_times(uint32 unused1, uint32 unused2, uint32 unused3, uint32 unused4)

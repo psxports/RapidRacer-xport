@@ -168,6 +168,7 @@ static sint32 text_emit(uint8 character, sint16 x, sint16 y, sint8 adjust)
     if (height < 0)
         return height;
     output = &font->pending[buffer][font->pending_count[buffer]++];
+    output->tone = TEXT_NORMAL;
     output->x = x;
     output->y = y + (adjust > 0 ? adjust : 0);
     output->u = 4 * (font->tex_x % 64) + metric->u;
@@ -266,6 +267,34 @@ static void text_render_rec(TEXT_RECORD *rec)
         x -= width + (width < 0) >> 1;
     }
     text_draw(rec->text, (sint16)x, rec->y, rec->style, rec->style != 0);
+}
+
+void text_menu_label(const char *text, uint16 x, uint16 y, uint16 width, uint8 font, uint8 tone, sint32 centered)
+{
+    char line[64];
+    TEXT_FONT *face = &text_fonts[font];
+    uint32 buffer = spr_text_buffer();
+    uint32 first = face->pending_count[buffer];
+    uint32 len = 0;
+    while (text[len] && len + 1 < sizeof(line))
+    {
+        uint8 ch = text[len];
+        line[len++] = ch == '_' || face->map[ch] >= 0 ? ch : ' ';
+    }
+    line[len] = 0;
+    text_font_idx = font;
+    while (len && text_measure_width(line) > width)
+        line[--len] = 0;
+    TEXT_RECORD rec = {line, x, y, font, 1, centered, 0};
+    text_render_rec(&rec);
+    for (uint32 idx = first; idx < face->pending_count[buffer]; ++idx)
+        face->pending[buffer][idx].tone = tone;
+}
+
+void text_menu_line(char *text, uint16 x, uint16 y, uint8 font)
+{
+    TEXT_RECORD rec = {text, x, y, font, 1, 1, 0};
+    text_render_rec(&rec);
 }
 
 sint32 text_render_recs(void)
@@ -516,8 +545,8 @@ void text_load_menu(const uint8 *descs, char *strings, uint32 count)
         TEXT_RECORD *rec = &text_menu[idx];
         const uint8 *src = descs + idx * 16;
         rec->text = strings;
-        rec->x = xport_load_le16(src + 8u);
-        rec->y = xport_load_le16(src + 10u);
+        rec->x = (*(const uint16 *)(src + 8u));
+        rec->y = (*(const uint16 *)(src + 10u));
         rec->font = src[12];
         rec->visible = src[13];
         rec->centered = src[14];

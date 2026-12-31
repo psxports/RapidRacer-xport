@@ -1,7 +1,9 @@
 /_build/
 /bin/
 /status/
-/tools/
+/tools/*
+!/tools/duckstation_bonus.py
+!/tools/duckstation_bonus_ntsc.py
 /orig/
 /iso/
 /.cursor/

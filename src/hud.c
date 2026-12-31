@@ -1,3 +1,4 @@
+#include "online.h"
 #include "menu_pause.h"
 #include "hud.h"
 #include "disp.h"
@@ -18,6 +19,7 @@
 #include "utils.h"
 #include "psx_gpu.h"
 #include "xport_trace.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1403,10 +1405,11 @@ static void hud_build_text_packets(void)
     for (desc_idx = 0; desc_idx < hud_state.desc_count; ++desc_idx)
     {
         HUD_DESC *desc = &hud_state.descs[desc_idx];
-        if (desc->visible == 1)
+        sint32 local_menu = lobby_paused && (desc_idx == 4 || desc_idx == 5);
+        if (desc->visible == 1 || local_menu)
         {
             uint32 advance = 0;
-            char *text = desc->text;
+            const char *text = local_menu ? (desc_idx == 4 ? "start resume" : "circle leave") : desc->text;
             uint16 start = hud_state.prim_count;
             sint32 count = 0;
 
@@ -1542,9 +1545,12 @@ static void hd_hud_text(const RACE_VIEW *view, const HUD *hud)
     {
         const HUD_DESC *desc = &hud->descs[idx];
         const char *str = hud->desc_count == 21 && idx == 12 ? hud_rec : hud->desc_count == 21 && idx == 13 ? hud_best : desc->text;
+        sint32 local_menu = lobby_paused && view->idx == online_slot && (idx == 4 || idx == 5);
+        if (local_menu)
+            str = idx == 4 ? "start resume" : "circle leave";
         float advance = 0, x, ax = 0.5f, ay = 0;
         sint32 centered = race_cfg.players == 2 ? idx == 0 || idx >= 4 : idx == 0 || (idx >= 8 && idx <= 10) || idx >= 16;
-        if (desc->visible != 1)
+        if (!local_menu && desc->visible != 1)
             continue;
         for (const char *text = str; *text; ++text)
         {
@@ -1651,6 +1657,8 @@ sint32 hud_init_prims(HUD *hud, HUD_PRIM *prims, DR_MODE modes[2], const HUD_SPR
         SetDrawMode(&dst->mode, 1, 0, tpage, NULL);
         if (spr->state >= 2)
             dst->spr.p[0].xy.y = spr->y;
+        if (online_active && race_cfg.players == 2 && idx < hud_count)
+            dst->spr.p[0].xy.y = spr->y + (idx < 10 || idx >= 16 ? 128 : 0);
     }
     hud->prim_count = count;
     hud->hud_count = hud_count;
@@ -1705,6 +1713,88 @@ static sint32 hud_init_text(HUD *hud, HUD_DESC *descs, uint16 count, uint32 play
     return -1;
 }
 
+static HUD_LABEL hud_rival;
+
+const HUD_LABEL *hud_rival_label(uint32 slot)
+{
+    return online_active && slot != online_slot && hud_rival.count ? &hud_rival : NULL;
+}
+
+static uint16 hud_rival_clut(void)
+{
+    // Reuse the retired 1P and 2P palette with the font's dark-to-light indices
+    PSX_RECT rect = {784, 498, 16, 1};
+    uint16 pal[16], font[16];
+    StoreImage(&rect, (uint32 *)pal);
+    DrawSync(0);
+    font[0] = 0;
+    for (uint32 idx = 1; idx < 16; ++idx)
+    {
+        font[idx] = pal[16 - idx];
+    }
+    return LoadClut((uint32 *)font, rect.x, rect.y);
+}
+
+static void hud_build_label(HUD_LABEL *label, const char *name, uint16 clut)
+{
+    const HUD_FONT *font = &hud_fonts[5];
+    const HUD_SPRITE *src = &hud_geom[font->glyph];
+    *label = (HUD_LABEL){.clut = clut};
+    for (uint32 idx = 0; idx < 16 && name[idx]; ++idx)
+    {
+        uint8 ch = name[idx];
+        if (ch >= 'A' && ch <= 'Z')
+            ch += 'a' - 'A';
+        const char *match = strchr(font->chars, ch == '_' ? ' ' : ch);
+        if (!match)
+            match = strchr(font->chars, '#');
+        const HUD_METRIC *metric = &font->metrics[match - font->chars];
+        HUD_GLYPH *glyph = &label->glyphs[label->count++];
+        glyph->u = (src->tex_x & 63) * 4 + metric->u;
+        glyph->v = (src->tex_y & 255) + metric->v;
+        glyph->w = metric->w;
+        glyph->h = metric->h;
+        glyph->tpage = getTPage(0, 0, src->tex_x, src->tex_y);
+        label->width += metric->w - 2;
+    }
+}
+
+void hud_network_wait(sint32 loading, uint32 seconds)
+{
+    char timer[16];
+    snprintf(timer, sizeof(timer), "%u", seconds);
+    const char *lines[] = {loading ? "loading race" : "waiting for host", timer, "circle leave"};
+    if (!hd_begin_ui())
+        return;
+    for (uint32 row = 0; row < 3; ++row)
+    {
+        HUD_LABEL label;
+        hud_build_label(&label, lines[row], row ? hud_horizontal0[3].clut : hud_rival.clut);
+        float x = (disp_state.view_width - label.width) * 0.5f;
+        for (uint32 idx = 0; idx < label.count; ++idx)
+        {
+            const HUD_GLYPH *glyph = &label.glyphs[idx];
+            hd_draw_sprite(&race_views[online_slot], x, 94 + row * 28, glyph->w, glyph->h, glyph->u, glyph->v, glyph->tpage, label.clut, 0x808080);
+            x += glyph->w - 2;
+        }
+    }
+    hd_end_frame();
+    gpu_set_raster(!online_hd());
+}
+
+static void hud_init_rival(void)
+{
+    uint32 slot = online_slot ^ 1;
+    const char *name = lobby_racer_name(slot);
+    if (!name || !*name)
+        name = hud_names[slot];
+#ifdef _DEBUG
+    if (getenv("RR_NET_TRACE"))
+        fprintf(stderr, "RIVAL %u %.16s\n", slot, name);
+#endif
+    hud_build_label(&hud_rival, name, hud_rival_clut());
+}
+
 void hud_init_context(sint32 mode)
 {
     FUNCTION_MARKER(0x8001F0FC, "MAIN.EXE");
@@ -1720,13 +1810,27 @@ void hud_init_context(sint32 mode)
     }
     if (mode == 2)
     {
-        HUD_LAYOUT layout = game_options.split_layout ? HUD_LAYOUT_VERTICAL : HUD_LAYOUT_HORIZONTAL;
-        sint32 base_idx = game_options.split_layout ? 4 : 0;
+        HUD_LAYOUT layout = !online_active && game_options.split_layout ? HUD_LAYOUT_VERTICAL : HUD_LAYOUT_HORIZONTAL;
+        sint32 base_idx = layout == HUD_LAYOUT_VERTICAL ? 4 : 0;
         for (sint32 idx = 0; idx < 4; ++idx)
             render_init_hud_frame(render_frame(&camera_views[idx / 2], idx % 2), layout, base_idx + idx);
         for (sint32 idx = 0; idx < 4; ++idx)
-            hud_init_text(render_frame_hud(render_frame(&camera_views[idx / 2], idx % 2)), hud_desc_bank(layout, idx / 2), 8, idx / 2);
+        {
+            HUD_DESC *descs = hud_desc_bank(layout, idx / 2);
+            if (online_active)
+            {
+                static HUD_DESC full[2][8];
+                descs = full[idx / 2];
+                memcpy(descs, hud_horizontal0, sizeof(full[0]));
+                descs[3].visible = 0;
+                for (uint32 row = 4; row < 8; ++row)
+                    descs[row].y += 64;
+            }
+            hud_init_text(render_frame_hud(render_frame(&camera_views[idx / 2], idx % 2)), descs, 8, idx / 2);
+        }
         hud_geom = hud_sprs(layout);
+        if (online_active)
+            hud_init_rival();
         return;
     }
 }

@@ -46,7 +46,13 @@ typedef struct
     sint16 x, y;
     uint8 u, v;
     uint16 width, height;
+    uint8 tone;
 } TEXT_GLYPH;
+
+enum
+{
+    TEXT_NORMAL, TEXT_DIM, TEXT_SELECTED, TEXT_ACCENT, TEXT_FOCUS
+};
 
 typedef struct
 {
@@ -69,6 +75,8 @@ sint32 text_parse_int(char *text);
 sint16 text_find_char_idx(const char *val, const char *vals);
 sint32 text_format_digits(sint32 val, char *output, sint16 digits);
 
+void text_menu_label(const char *text, uint16 x, uint16 y, uint16 width, uint8 font, uint8 tone, sint32 centered);
+void text_menu_line(char *text, uint16 x, uint16 y, uint8 font);
 sint32 text_render_recs(void);
 
 const char *text_boat_name(uint32 idx);
