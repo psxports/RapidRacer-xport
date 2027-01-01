@@ -21,7 +21,7 @@
 enum
 {
     EDIT_NONE, EDIT_NAME, EDIT_ROOM, EDIT_PASSWORD, EDIT_JOIN, EDIT_CHAT,
-    STAGES = 22, BOXSTER = 9, DUCK = 15, BOATS = 16, HISTORY = 128
+    STAGES = 22, BOXSTER = 9, DUCK = 15, BOATS = 16, HISTORY = 128, UPDATE_RATE = 10, UPDATE_STEPS = FIELD_RATE / UPDATE_RATE
 };
 
 typedef struct
@@ -46,7 +46,8 @@ typedef struct
 typedef struct
 {
     uint32 count;
-    LOBBY_FRAME history[HISTORY];
+    uint32 checks[HISTORY];
+    uint8 changes[HISTORY][2][8];
 } LOBBY_STATE;
 
 static struct
@@ -67,7 +68,9 @@ static struct
     char racers[2][17];
     char name[17], room[33], password[33], draft[33], joining[37], notice[49];
     LOBBY_STATE state;
-    uint32 sending, generation, restored, pending_ack;
+    uint8 held[2][8];
+    uint32 sending, generation, restored, pending_ack, published;
+    NET_SESSION_INPUT wire;
 } lobby;
 
 sint32 lobby_catching_up, lobby_picking, lobby_visible, lobby_paused, lobby_leaving;
@@ -235,10 +238,22 @@ static uint32 lobby_token(const char *id)
     return !strcmp(id, lobby.identity.id) ? lobby.identity.token : 0;
 }
 
+static uint32 lobby_record(const uint8 *data, uint32 size, uint32 offset, uint32 ordinal, uint32 *key)
+{
+    (void)data;
+    *key = ordinal;
+    if (size != sizeof(LOBBY_STATE))
+        return size - offset;
+    // Contiguous checks share one patch instead of one record per simulated step
+    if (!offset)
+        return offsetof(LOBBY_STATE, changes);
+    return size - offset;
+}
+
 static void lobby_open(void)
 {
     static const NET_SESSION_CONFIG config = {
-        "rr", "RRRM", "RRPK", "RRLN", 4, STAGES, BOATS, 0x52524C4E, 37844, xport_frame, 0, 1
+        "rr", "RRRM", "RRPK", "RRLN", 5, STAGES, BOATS, 0x52524C4E, 37844, xport_frame, 0, 1, NET_SESSION_SPARSE
     };
     const char *endpoint = "https://xport-net.xproger.workers.dev";
 #ifdef _DEBUG
@@ -250,6 +265,8 @@ static void lobby_open(void)
 #endif
     if (*endpoint && strcmp(endpoint, "lan"))
         lobby.directory = net_session_open(&config, endpoint);
+    net_session_events(lobby.lan, lobby_record);
+    net_session_events(lobby.directory, lobby_record);
     lobby.session = lobby.lan ? lobby.lan : lobby.directory;
     if (!lobby.session)
         return;
@@ -649,7 +666,7 @@ static void lobby_launch(const NET_SESSION_VIEW *view)
     lobby.match = view->match;
     lobby.loading = 0;
     lobby.epoch = view->room.directory.epoch;
-    lobby.step = 0;
+    lobby.step = lobby.published = 0;
     lobby.previous = PADstart;
     lobby_paused = lobby_leaving = 0;
     lobby_visible = 0;
@@ -671,6 +688,7 @@ static void lobby_launch(const NET_SESSION_VIEW *view)
     menu_state.running = 0;
     menu_state.exit_wait = 0;
     memset(&lobby.state, 0, sizeof(lobby.state));
+    memset(lobby.held, 0, sizeof(lobby.held));
     lobby.sending = lobby.generation = lobby.restored = lobby.pending_ack = 0;
     lobby_catching_up = 0;
     lobby_remember(view);
@@ -975,7 +993,8 @@ static void lobby_resume(const NET_SESSION_VIEW *view)
         {
             lobby.sending = p->token;
             lobby.generation = generation;
-            memset(lobby.state.history, 0, sizeof(lobby.state.history));
+            memset(lobby.state.changes, 0, sizeof(lobby.state.changes));
+            memset(lobby.state.checks, 0, sizeof(lobby.state.checks));
         }
     }
 }
@@ -998,6 +1017,7 @@ void lobby_commit(void)
     NET_SESSION *session = lobby.session;
     if (!session)
         return;
+    net_session_flush(session);
     // Only completed simulation steps qualify for host recovery
     if (lobby.pending_ack)
     {
@@ -1029,6 +1049,7 @@ void lobby_commit(void)
         online_wait(0);
     }
     lobby.sending = 0;
+    memset(lobby.held, 0, sizeof(lobby.held));
     game_sync_frame();
 }
 
@@ -1071,6 +1092,33 @@ sint32 lobby_restore(void)
     return 0;
 }
 
+// Check the pre-step race state and both accepted controls in their original order
+static uint32 lobby_checksum(const LOBBY_FRAME *frame)
+{
+    uint32 hash = 2166136261u;
+    const uint8 *bytes = (const uint8 *)frame;
+    for (uint32 i = 0; i < sizeof(*frame); ++i)
+        hash = (hash ^ bytes[i]) * 16777619u;
+    return hash;
+}
+
+static void lobby_accept(const LOBBY_FRAME *frame)
+{
+    uint32 idx = lobby.state.count++ % HISTORY;
+    lobby.state.checks[idx] = lobby_checksum(frame);
+    for (uint32 i = 0; i < 2; ++i)
+    {
+        uint8 *change = lobby.state.changes[idx][i];
+        if (memcmp(lobby.held[i], frame->pads[i], 8))
+        {
+            memcpy(change, frame->pads[i], 8);
+            memcpy(lobby.held[i], change, 8);
+        }
+        else
+            memset(change, 0, 8);
+    }
+}
+
 static sint32 lobby_receive(const NET_SESSION_STATE *state, LOBBY_FRAME *frame)
 {
     uint32 count;
@@ -1082,19 +1130,35 @@ static sint32 lobby_receive(const NET_SESSION_STATE *state, LOBBY_FRAME *frame)
         return 0;
     if (count - idx > HISTORY)
         return -1;
-    LOBBY_FRAME accepted;
-    memcpy(&accepted, state->data + offsetof(LOBBY_STATE, history) + idx % HISTORY * sizeof(accepted), sizeof(accepted));
-    if (memcmp(&accepted, frame, offsetof(LOBBY_FRAME, pads)))
-        return -1;
-    *frame = accepted;
+    uint32 slot = idx % HISTORY;
+    uint32 check;
+    memcpy(&check, state->data + offsetof(LOBBY_STATE, checks) + slot * sizeof(check), sizeof(check));
+    const uint8 *changes = state->data + offsetof(LOBBY_STATE, changes) + slot * sizeof(frame->pads);
     for (uint32 i = 0; i < 2; ++i)
     {
-        const uint8 *pad = frame->pads[i];
+        const uint8 *pad = changes + i * 8;
+        if (!pad[1])
+            pad = lobby.held[i];
         if (pad[0] || (pad[1] != 0x41 && pad[1] != 0x73))
             return -1;
+        memcpy(frame->pads[i], pad, 8);
     }
-    lobby_catching_up = count > idx + 1;
-    lobby.pending_ack = lobby_catching_up ? 0 : state->tick;
+    if (check != lobby_checksum(frame))
+        return -1;
+    // Render normally inside one update window and acknowledge only its final step
+    lobby_catching_up = count - idx > UPDATE_STEPS;
+    lobby.pending_ack = count == idx + 1 ? state->tick : 0;
+    return 1;
+}
+
+static sint32 lobby_publish(uint32 tick)
+{
+    if (tick != lobby.published)
+    {
+        if (net_session_state_publish(lobby.session, lobby.match, tick, (const uint8 *)&lobby.state, sizeof(lobby.state)) != NET_OK)
+            return 0;
+        lobby.published = tick;
+    }
     return 1;
 }
 
@@ -1166,7 +1230,8 @@ void lobby_exchange(uint8 *first, uint8 *second)
             if (lobby.trace)
                 fprintf(stderr, "EPOCH %u owner %d count %u\n", view->room.directory.epoch, view->token == view->room.directory.host, lobby.state.count);
             lobby.epoch = view->room.directory.epoch;
-            lobby.step = lobby.restored = 0;
+            lobby.step = lobby.restored = lobby.published = 0;
+            memset(lobby.held, 0, sizeof(lobby.held));
             lobby.sending = 0;
         }
         // The new authority may announce its epoch before publishing the loaded slots
@@ -1181,7 +1246,12 @@ void lobby_exchange(uint8 *first, uint8 *second)
         uint32 tick = lobby.step + 1;
         if (owner)
             lobby_resume(view);
-        if (net_session_step(session, lobby.match, tick, &input, &applied) != NET_OK)
+        // Button edges never shift the periodic update schedule
+        sint32 periodic = tick % UPDATE_STEPS == 0;
+        NET_SESSION_INPUT wire = input;
+        if (tick > 1 && !periodic && input.buttons == lobby.wire.buttons && input.type == lobby.wire.type)
+            wire.axes = lobby.wire.axes;
+        if (net_session_step(session, lobby.match, tick, &wire, &applied) != NET_OK)
         {
             if (lobby.trace)
                 fprintf(stderr, "STEP FAILED tick %u loaded %u slot %u prepared %d\n", tick, view->loaded, online_slot, view->prepared);
@@ -1189,14 +1259,18 @@ void lobby_exchange(uint8 *first, uint8 *second)
             lobby_leaving = 1;
             return;
         }
+        lobby.wire = wire;
         if (owner)
         {
+            sint32 urgent = tick == 1;
             for (uint32 idx = 0; idx < 2; ++idx)
             {
                 lobby_encode(frame.pads[idx], &applied.commands[idx]);
+                if (memcmp(frame.pads[idx], lobby.held[idx], 4))
+                    urgent = 1;
             }
-            lobby.state.history[lobby.state.count++ % HISTORY] = frame;
-            if (!lobby.sending && net_session_state_publish(session, lobby.match, tick, (const uint8 *)&lobby.state, sizeof(lobby.state)) != NET_OK)
+            lobby_accept(&frame);
+            if (!lobby.sending && (periodic || urgent) && !lobby_publish(tick))
             {
                 lobby_notice("CANNOT SYNC RACE");
                 lobby_leaving = 1;
@@ -1228,7 +1302,7 @@ void lobby_exchange(uint8 *first, uint8 *second)
             }
             if (lobby.epoch != view->room.directory.epoch)
                 continue;
-            lobby.state.history[lobby.state.count++ % HISTORY] = frame;
+            lobby_accept(&frame);
         }
         lobby.step = tick;
         break;
@@ -1273,7 +1347,7 @@ void lobby_finish(void)
             standings.choices[idx] = lobby.boats[idx];
             standings.scores[idx] = boat_players[idx]->menu.rank;
         }
-        if (net_session_finish(lobby.session, lobby.match, lobby.step, lobby.tokens, &standings) != NET_OK)
+        if (!lobby_publish(lobby.step) || net_session_finish(lobby.session, lobby.match, lobby.step, lobby.tokens, &standings) != NET_OK)
         {
             lobby_notice("CANNOT CONFIRM RESULTS");
             net_session_leave(lobby.session);
